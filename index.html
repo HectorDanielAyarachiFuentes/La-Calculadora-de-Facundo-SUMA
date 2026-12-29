@@ -7,7 +7,7 @@
 
     <meta name="description" content="Una herramienta educativa para aprender a sumar y restar de forma visual. Ideal para niños y para quienes enseñan. ¡Descubre el procedimiento paso a paso y disfruta de las animaciones interactivas!">
     <meta name="author" content="HectorDanielAyarachiFuentes">
-    <meta name="theme-color" content="#6e48aa" id="theme-color-meta">
+    <meta name="theme-color" content="#e11d48" id="theme-color-meta">
 
     <meta property="og:title" content="Calculadora Facundo+ | Suma y Resta Visual e Interactiva">
     <meta property="og:description" content="Una herramienta educativa para aprender a sumar y restar de forma visual, ideal para niños y para quienes enseñan.">
@@ -32,35 +32,63 @@
 </head>
 <body>
     <main class="container">
+        <div class="circus-awning" aria-hidden="true"></div>
+
         <header class="app-header">
             <div class="brand-group">
-                <svg class="logo-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#6e48aa"/><circle cx="9" cy="11" r="2.3" fill="#fd7e14"/><circle cx="16" cy="11" r="2.3" fill="#fd7e14"/><circle cx="23" cy="11" r="2.3" fill="#fd7e14"/><circle cx="9" cy="21" r="2.3" fill="#28a745"/><circle cx="16" cy="21" r="2.3" fill="#28a745"/><circle cx="23" cy="21" r="2.3" fill="#28a745"/></svg>
-                <h1>Calculadora de Facundo +</h1>
+                <!-- Carpa de circo escolar -->
+                <svg class="logo-svg" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+                    <path d="M16 3.5v5.5" stroke="#b45309" stroke-width="2.2" stroke-linecap="round"/>
+                    <path d="M16 3.5l6 2.2-6 2.2V3.5Z" fill="#fbbf24"/>
+                    <path d="M4 26L16 8.8 28 26H4Z" fill="#fff7ed" stroke="#be123c" stroke-width="1.8" stroke-linejoin="round"/>
+                    <path d="M16 8.8L10.8 26h10.4L16 8.8Z" fill="#e11d48"/>
+                    <path d="M12.6 26c0-2.9 1.5-5 3.4-5s3.4 2.1 3.4 5" fill="#1e293b"/>
+                    <path d="M3 26.5h26" stroke="#be123c" stroke-width="2.4" stroke-linecap="round"/>
+                    <circle cx="16" cy="14" r="1.6" fill="#fbbf24"/>
+                </svg>
+                <h1>La Calculadora de Facundo +</h1>
             </div>
-            <button id="theme-toggle-btn" class="theme-btn" type="button" aria-label="Cambiar tema">🌙</button>
+            <button id="theme-toggle-btn" class="theme-btn" type="button" aria-label="Cambiar tema">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true">
+                    <path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10Z" fill="#a78bfa" stroke="#6d28d9" stroke-width="1.8" stroke-linejoin="round"/>
+                    <path d="M17 4l.7 1.8 1.8.7-1.8.7L17 9l-.7-1.8-1.8-.7 1.8-.7L17 4Z" fill="#fbbf24"/>
+                </svg>
+            </button>
         </header>
 
         <div class="dashboard-grid">
-            <!-- COLUMNA IZQUIERDA: Selector + Suma / − Resta montado sobre la gran pizarra -->
+            <!-- COLUMNA IZQUIERDA: Pizarra principal -->
             <section class="board-column" aria-label="Pizarra visual">
                 <div class="board-top-bar">
                     <div class="operation-switcher" role="group" aria-label="Tipo de operación">
                         <button type="button" class="op-btn active" data-op="add" aria-pressed="true">
-                            <span class="op-symbol">+</span>
+                            <svg class="op-svg op-plus" viewBox="0 0 20 20" width="15" height="15" fill="none" aria-hidden="true">
+                                <path d="M10 3.5v13M3.5 10h13" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+                            </svg>
                             <span>Suma</span>
                         </button>
                         <button type="button" class="op-btn" data-op="sub" aria-pressed="false">
-                            <span class="op-symbol">−</span>
+                            <svg class="op-svg op-minus" viewBox="0 0 20 20" width="15" height="15" fill="none" aria-hidden="true">
+                                <path d="M4 10h12" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+                            </svg>
                             <span>Resta</span>
                         </button>
                     </div>
 
                     <div id="board-toolbar" class="board-toolbar hidden" role="toolbar" aria-label="Opciones visuales">
                         <button type="button" id="toggleLabelsBtn" class="board-chip active" aria-pressed="true" title="Mostrar nombres de las partes">
-                            Etiquetas
+                            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" aria-hidden="true">
+                                <path d="M3.5 12.4V5.5a2 2 0 0 1 2-2h6.9a2 2 0 0 1 1.4.6l6.1 6.1a2 2 0 0 1 0 2.8l-6.9 6.9a2 2 0 0 1-2.8 0L4.1 13.8a2 2 0 0 1-.6-1.4Z" fill="#fef3c7" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+                                <circle cx="8.5" cy="8.5" r="1.4" fill="currentColor"/>
+                            </svg>
+                            <span>Etiquetas</span>
                         </button>
                         <button type="button" id="toggleVerifyBtn" class="board-chip" aria-pressed="false" title="Mostrar comprobación">
-                            Comprobar
+                            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" aria-hidden="true">
+                                <circle cx="12" cy="12" r="9" fill="#dcfce7" stroke="currentColor" stroke-width="2"/>
+                                <path d="M8 12.3l2.7 2.7 5.3-5.6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+                            </svg>
+                            <span>Comprobar</span>
                         </button>
                     </div>
                 </div>
@@ -72,43 +100,100 @@
                 </div>
 
                 <div id="step-controls" class="step-controls hidden" role="group" aria-label="Controles paso a paso">
-                    <button type="button" id="prevStepBtn" class="step-btn" aria-label="Paso anterior">← Anterior</button>
+                    <button type="button" id="prevStepBtn" class="step-btn" aria-label="Paso anterior">
+                        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" aria-hidden="true">
+                            <path d="M15 6l-6 6 6 6" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                        <span>Anterior</span>
+                    </button>
                     <button type="button" id="pauseBtn" class="step-btn step-btn-pause" aria-label="Pausar animación">
-                        <span id="pauseBtnIcon" aria-hidden="true">⏸</span>
+                        <span id="pauseBtnIcon" class="btn-icon-slot" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" width="15" height="15" fill="none">
+                                <rect x="6" y="4.5" width="4.2" height="15" rx="1.6" fill="currentColor"/>
+                                <rect x="13.8" y="4.5" width="4.2" height="15" rx="1.6" fill="currentColor"/>
+                            </svg>
+                        </span>
                         <span id="pauseBtnText">Pausar</span>
                     </button>
-                    <button type="button" id="nextStepBtn" class="step-btn" aria-label="Siguiente paso">Siguiente →</button>
+                    <button type="button" id="nextStepBtn" class="step-btn" aria-label="Siguiente paso">
+                        <span>Siguiente</span>
+                        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" aria-hidden="true">
+                            <path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                    </button>
                 </div>
             </section>
 
-            <!-- COLUMNA DERECHA: 4 paneles apilados como en el boceto -->
+            <!-- COLUMNA DERECHA: 4 paneles -->
             <div class="side-column">
                 <!-- Panel 1: Historial -->
                 <aside id="history-section" class="side-card" aria-label="Historial de operaciones">
                     <div class="section-header">
-                        <h2>Historial</h2>
-                        <button type="button" id="clearHistoryBtn" class="btn-clear-history" title="Borrar todo el historial">Limpiar</button>
+                        <h2>
+                            <svg class="heading-svg" viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true">
+                                <circle cx="12" cy="12" r="8.5" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+                                <path d="M12 7.5V12l3 2" stroke="#d97706" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                            </svg>
+                            <span>Historial</span>
+                        </h2>
+                        <div class="section-header-actions">
+                            <button type="button" id="expandHistoryBtn" class="btn-panel-action btn-expand-panel" data-panel="history" aria-expanded="false" title="Expandir historial" aria-label="Expandir historial">
+                                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" aria-hidden="true">
+                                    <path d="M14 4h6v6M10 20H4v-6M20 4l-6.5 6.5M4 20l6.5-6.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                                </svg>
+                            </button>
+                            <button type="button" id="clearHistoryBtn" class="btn-clear-history" title="Borrar todo el historial">Limpiar</button>
+                        </div>
                     </div>
                     <ul id="history-list"></ul>
                 </aside>
 
                 <!-- Panel 2: Procedimiento -->
                 <aside id="procedure-section" class="side-card" aria-label="Procedimiento paso a paso">
-                    <h2>Procedimiento</h2>
+                    <div class="section-header">
+                        <h2>
+                            <svg class="heading-svg" viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true">
+                                <rect x="4" y="4" width="16" height="16" rx="4" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+                                <path d="M8 9h8M8 12.5h8M8 16h5" stroke="#2563eb" stroke-width="2" stroke-linecap="round"/>
+                            </svg>
+                            <span>Procedimiento</span>
+                        </h2>
+                        <div class="section-header-actions">
+                            <button type="button" id="expandProcedureBtn" class="btn-panel-action btn-expand-panel" data-panel="procedure" aria-expanded="false" title="Expandir procedimiento" aria-label="Expandir procedimiento">
+                                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" aria-hidden="true">
+                                    <path d="M14 4h6v6M10 20H4v-6M20 4l-6.5 6.5M4 20l6.5-6.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
                     <ol id="procedure-list"></ol>
                 </aside>
 
-                <!-- Panel 3: Controles y entrada -->
+                <!-- Panel 3: Controles -->
                 <section class="side-card controls-card" aria-label="Controles">
                     <div id="input-container">
                         <div class="input-section">
                             <input type="text" id="numberInput" inputmode="decimal" autocomplete="off" placeholder="Escribe un número..." aria-label="Número para la operación">
                             <button type="button" id="addBtn" class="btn-add">
-                                <span>+ Añadir</span>
+                                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
+                                    <circle cx="12" cy="12" r="9" fill="rgba(255,255,255,0.22)" stroke="currentColor" stroke-width="2"/>
+                                    <path d="M12 8v8M8 12h8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+                                </svg>
+                                <span>Añadir</span>
                             </button>
                         </div>
                         <div class="generator-bar" role="group" aria-label="Generar ejercicio aleatorio">
-                            <span class="generator-label">Ejemplo:</span>
+                            <span class="generator-label">
+                                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" aria-hidden="true">
+                                    <rect x="3.5" y="3.5" width="17" height="17" rx="4" fill="#fef3c7" stroke="#d97706" stroke-width="1.9"/>
+                                    <circle cx="8.5" cy="8.5" r="1.4" fill="#e11d48"/>
+                                    <circle cx="15.5" cy="8.5" r="1.4" fill="#e11d48"/>
+                                    <circle cx="12" cy="12" r="1.4" fill="#e11d48"/>
+                                    <circle cx="8.5" cy="15.5" r="1.4" fill="#e11d48"/>
+                                    <circle cx="15.5" cy="15.5" r="1.4" fill="#e11d48"/>
+                                </svg>
+                                <span>Ejemplo:</span>
+                            </span>
                             <button type="button" class="gen-btn" data-level="easy">Fácil</button>
                             <button type="button" class="gen-btn" data-level="medium">Medio</button>
                             <button type="button" class="gen-btn" data-level="hard">Difícil</button>
@@ -118,15 +203,29 @@
 
                     <div class="controls">
                         <button type="button" id="calculateBtn" class="btn-calculate" disabled>
+                            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true">
+                                <path d="M12 3l2.6 5.5 6 .8-4.4 4.2 1.1 6L12 16.6 6.7 19.5l1.1-6-4.4-4.2 6-.8L12 3Z" fill="#fde047" stroke="#a16207" stroke-width="1.6" stroke-linejoin="round"/>
+                            </svg>
                             <span id="calculateBtnText">¡A Sumar!</span>
                         </button>
                         <button type="button" id="replayBtn" class="btn-replay hidden">
+                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
+                                <path d="M4.5 12a7.5 7.5 0 1 1 2.2 5.3" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+                                <path d="M4 17v-4.5h4.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+                            </svg>
                             <span>Repetir</span>
                         </button>
                         <button type="button" id="downloadBtn" class="btn-download hidden">
+                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
+                                <path d="M12 4v11M7.5 11.5L12 16l4.5-4.5M5 19.5h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+                            </svg>
                             <span>Descargar</span>
                         </button>
                         <button type="button" id="resetBtn" class="btn-reset">
+                            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" aria-hidden="true">
+                                <path d="M14 3.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5l-5-5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+                                <path d="M14 3.5v5h5" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+                            </svg>
                             <span id="resetBtnText">Nueva</span>
                         </button>
                     </div>
@@ -135,9 +234,9 @@
                         <div class="practice-toggle-wrap">
                             <input type="checkbox" id="practiceModeToggle" class="hidden-checkbox">
                             <label class="btn-practice-mode" for="practiceModeToggle" title="Activar Modo Práctica Interactivo">
-                                <svg class="practice-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-                                    <path d="M12 14L21 9L12 4L3 9L12 14Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                                    <path d="M3 14V19C3 19 8 22 12 22C16 22 21 19 21 19V14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                                <svg class="practice-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                    <path d="M12 4.5l9.5 4.8L12 14 2.5 9.3 12 4.5Z" fill="#fde047" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>
+                                    <path d="M6 11.2V16c0 1.8 2.7 3.3 6 3.3s6-1.5 6-3.3v-4.8" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
                                 </svg>
                                 <span>Práctica</span>
                             </label>
@@ -151,24 +250,59 @@
                     </div>
                 </section>
 
-                <!-- Panel 4: Explicación en vivo y progreso -->
+                <!-- Panel 4: Explicación y premios -->
                 <section id="explanation-box" class="side-card explanation-card" role="status" aria-live="polite">
                     <p id="explanation-text">Añade al menos dos números para empezar.</p>
                     <div id="practice-stats" class="practice-stats hidden" aria-live="polite">
-                        <span title="Estrellas acumuladas">⭐ <strong id="stat-stars">0</strong></span>
-                        <span title="Racha actual">🔥 <strong id="stat-streak">0</strong></span>
+                        <span class="stat-pill" title="Estrellas acumuladas">
+                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
+                                <path d="M12 2.8l2.8 5.8 6.4.9-4.6 4.5 1.1 6.3-5.7-3-5.7 3 1.1-6.3-4.6-4.5 6.4-.9L12 2.8Z" fill="#fbbf24" stroke="#d97706" stroke-width="1.5" stroke-linejoin="round"/>
+                            </svg>
+                            <strong id="stat-stars">0</strong>
+                        </span>
+                        <span class="stat-pill" title="Racha actual">
+                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
+                                <path d="M12.5 2.8c.5 3.3-2 4.8-2 7.8 0 1.4.9 2.4 2 2.4 1.6 0 2.5-1.4 2.5-3.4 2.4 1.7 3.7 4.2 3.7 6.8a6.7 6.7 0 0 1-13.4 0c0-3.2 1.8-6 4.2-8.2.9-.8 2.2-2.6 3-5.4Z" fill="#f97316" stroke="#c2410c" stroke-width="1.4" stroke-linejoin="round"/>
+                                <path d="M12 13.8c1.1 1 1.7 2.2 1.7 3.2a2 2 0 1 1-4 0c0-1 .7-2 2.3-3.2Z" fill="#fde047"/>
+                            </svg>
+                            <strong id="stat-streak">0</strong>
+                        </span>
                     </div>
                 </section>
             </div>
         </div>
 
         <footer class="motivational-footer">
-            <span class="footer-note">Hecho para aprender con calma</span>
+            <span class="footer-note">Hecho con cariño para aprender jugando</span>
             <div class="footer-buttons">
-                <button type="button" id="motivationForKid" class="footer-btn">✨ Motivación</button>
-                <button type="button" id="motivationForAdult" class="footer-btn">❤️ Para quien enseña</button>
-                <a href="https://github.com/HectorDanielAyarachiFuentes" target="_blank" rel="noopener noreferrer" class="footer-btn">GitHub</a>
-                <button type="button" id="share-btn" class="footer-btn">Compartir</button>
+                <button type="button" id="motivationForKid" class="footer-btn">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" aria-hidden="true">
+                        <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z" fill="#fbbf24" stroke="#d97706" stroke-width="1.5" stroke-linejoin="round"/>
+                        <path d="M18.5 16l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7.7-1.8Z" fill="#e11d48"/>
+                    </svg>
+                    <span>Motivación</span>
+                </button>
+                <button type="button" id="motivationForAdult" class="footer-btn">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" aria-hidden="true">
+                        <path d="M12 20.2s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 7.5 3.2c0 5.4-7.5 10-7.5 10Z" fill="#f43f5e" stroke="#be123c" stroke-width="1.6" stroke-linejoin="round"/>
+                    </svg>
+                    <span>Para quien enseña</span>
+                </button>
+                <a href="https://github.com/HectorDanielAyarachiFuentes" target="_blank" rel="noopener noreferrer" class="footer-btn">
+                    <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true">
+                        <path d="M8 0C3.58 0 0 3.58 0 8a8.01 8.01 0 005.47 7.59c.4.08.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.06-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21-.15.46-.55.38A8.01 8.01 0 008 0z"/>
+                    </svg>
+                    <span>GitHub</span>
+                </a>
+                <button type="button" id="share-btn" class="footer-btn">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" aria-hidden="true">
+                        <circle cx="18" cy="5.5" r="2.6" fill="#60a5fa" stroke="#1d4ed8" stroke-width="1.6"/>
+                        <circle cx="6" cy="12" r="2.6" fill="#fde047" stroke="#b45309" stroke-width="1.6"/>
+                        <circle cx="18" cy="18.5" r="2.6" fill="#4ade80" stroke="#15803d" stroke-width="1.6"/>
+                        <path d="M8.3 10.7l7.4-4M8.3 13.3l7.4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                    </svg>
+                    <span>Compartir</span>
+                </button>
             </div>
         </footer>
     </main>

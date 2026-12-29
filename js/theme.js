@@ -2,6 +2,7 @@
 
 import { Elements } from './ui.js';
 import { THEME_STORAGE_KEY } from './utils.js';
+import { Icons } from './icons.js';
 
 /**
  * Alterna entre el tema claro y oscuro.
@@ -22,12 +23,12 @@ export function toggleTheme() {
  */
 export function updateThemeButton(isDarkMode) {
     if (Elements.themeToggleBtn) {
-        Elements.themeToggleBtn.textContent = isDarkMode ? '☀️' : '🌙';
+        Elements.themeToggleBtn.innerHTML = isDarkMode ? Icons.sun : Icons.moon;
         Elements.themeToggleBtn.setAttribute('aria-label', isDarkMode ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro');
     }
     const metaTheme = document.getElementById('theme-color-meta');
     if (metaTheme) {
-        metaTheme.setAttribute('content', isDarkMode ? '#1A1D27' : '#6e48aa');
+        metaTheme.setAttribute('content', isDarkMode ? '#141a2e' : '#e11d48');
     }
 }
 

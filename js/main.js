@@ -29,6 +29,7 @@ import {
     procedureSteps
 } from './calculation.js';
 import { downloadSumCard, generateSumCardBlob } from './exportCard.js';
+import { Icons } from './icons.js';
 
 const APP_URL = 'https://hectordanielayarachifuentes.github.io/La-Calculadora-de-Facundo-SUMA/';
 
@@ -128,7 +129,7 @@ async function handleShare() {
     // Fallback: copiar enlace al portapapeles
     try {
         await navigator.clipboard.writeText(APP_URL);
-        showToast('📋 ¡Enlace copiado para compartir!');
+        showToast('Enlace copiado para compartir');
     } catch {
         window.open(
             `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(APP_URL)}`,
@@ -244,6 +245,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 UIState.operation = entry.operation === 'sub' ? 'sub' : 'add';
                 UIState.numbersToSum = [...entry.originalNumbers];
                 UIState.editingIndex = null;
+                setExpandedPanel(null);
                 updateOperationLabels();
                 resetCalculationState();
                 setUIMode('input');
@@ -311,7 +313,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!currentCalculationData || !currentCalculationData.resultString) return;
         try {
             await downloadSumCard(currentCalculationData, procedureSteps);
-            showToast('🖼️ ¡Tarjeta descargada!');
+            showToast('Tarjeta descargada');
         } catch (error) {
             console.error('Error al generar la tarjeta:', error);
             showToast('No se pudo generar la tarjeta.');
@@ -323,6 +325,42 @@ document.addEventListener('DOMContentLoaded', () => {
     Elements.motivationForAdultBtn.addEventListener('click', () => readRandomMotivation('adult'));
     Elements.themeToggleBtn.addEventListener('click', toggleTheme);
     Elements.shareBtn?.addEventListener('click', handleShare);
+
+    // Expandir / contraer paneles (Historial / Procedimiento)
+    const sideColumn = document.querySelector('.side-column');
+    const expandBtns = document.querySelectorAll('.btn-expand-panel');
+    let expandedPanel = null;
+
+    const setExpandedPanel = (panel) => {
+        expandedPanel = panel;
+        if (!sideColumn) return;
+        sideColumn.classList.toggle('is-expanded-history', panel === 'history');
+        sideColumn.classList.toggle('is-expanded-procedure', panel === 'procedure');
+        expandBtns.forEach((btn) => {
+            const isThis = btn.dataset.panel === panel;
+            btn.setAttribute('aria-expanded', isThis ? 'true' : 'false');
+            btn.classList.toggle('is-active', isThis);
+            btn.innerHTML = isThis ? Icons.collapse : Icons.expand;
+            const label = isThis
+                ? `Contraer ${btn.dataset.panel === 'history' ? 'historial' : 'procedimiento'}`
+                : `Expandir ${btn.dataset.panel === 'history' ? 'historial' : 'procedimiento'}`;
+            btn.title = label;
+            btn.setAttribute('aria-label', label);
+        });
+    };
+
+    expandBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const target = btn.dataset.panel;
+            setExpandedPanel(expandedPanel === target ? null : target);
+        });
+    });
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && expandedPanel) {
+            setExpandedPanel(null);
+        }
+    });
 
     // Registro del Service Worker (PWA) solo en HTTP(S)
     if ('serviceWorker' in navigator && /^https?:$/.test(window.location.protocol)) {

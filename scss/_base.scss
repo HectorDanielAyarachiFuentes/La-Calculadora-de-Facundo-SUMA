@@ -18,8 +18,8 @@
 
 body {
     font-family: $font-family-primary;
-    background-image: $bg-gradient-light;
-    color: $result-dark;
+    background: linear-gradient(155deg, #fffbeb 0%, #fef3c7 52%, #ffe4e6 100%);
+    color: #1e293b;
     display: flex;
     justify-content: center;
     align-items: stretch;
@@ -27,7 +27,7 @@ body {
     height: 100dvh;
     overflow: hidden;
     margin: 0;
-    transition: background-image $transition-medium, color $transition-medium;
+    transition: background $transition-medium, color $transition-medium;
 }
 
 @media (max-width: 960px) {

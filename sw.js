@@ -1,5 +1,5 @@
 // Service Worker para uso sin conexión de La Calculadora de Facundo +
-const CACHE_NAME = 'facundo-calc-v2';
+const CACHE_NAME = 'facundo-calc-v4';
 const ASSETS = [
   './',
   './index.html',
@@ -14,7 +14,8 @@ const ASSETS = [
   './js/voiceAssistant.js',
   './js/calculation.js',
   './js/exportCard.js',
-  './js/confetti.js'
+  './js/confetti.js',
+  './js/icons.js'
 ];
 
 self.addEventListener('install', (event) => {

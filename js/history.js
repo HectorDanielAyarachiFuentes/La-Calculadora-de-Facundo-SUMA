@@ -2,6 +2,7 @@
 
 import { Elements } from './ui.js';
 import { HISTORY_STORAGE_KEY, formatDecimal } from './utils.js';
+import { Icons } from './icons.js';
 
 const MAX_HISTORY = 20;
 let calculationHistory = [];
@@ -72,7 +73,7 @@ export function renderHistory() {
         editBtn.dataset.index = String(index);
         editBtn.title = 'Cargar para editar o practicar';
         editBtn.setAttribute('aria-label', `Cargar ${expr}`);
-        editBtn.textContent = '✎';
+        editBtn.innerHTML = Icons.pencil;
 
         const delBtn = document.createElement('button');
         delBtn.type = 'button';
@@ -80,7 +81,7 @@ export function renderHistory() {
         delBtn.dataset.index = String(index);
         delBtn.title = 'Eliminar del historial';
         delBtn.setAttribute('aria-label', `Eliminar ${expr}`);
-        delBtn.textContent = '×';
+        delBtn.innerHTML = Icons.close;
 
         actions.appendChild(editBtn);
         actions.appendChild(delBtn);

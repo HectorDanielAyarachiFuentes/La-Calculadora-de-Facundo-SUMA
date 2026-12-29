@@ -25,6 +25,7 @@ import {
 import { addCalculationToHistory, computeResultString } from './history.js';
 import { setupVoiceReader, leerEnVoz, speakPraise, speakRetry, stopSpeaking } from './voiceAssistant.js';
 import { launchConfetti } from './confetti.js';
+import { Icons } from './icons.js';
 
 // Paleta lúdica para arcos de comprobación (inspirada en cuaderno escolar)
 const VERIFY_ROW_COLORS = ['#8b5cf6', '#ec4899', '#0ea5e9', '#f59e0b', '#14b8a6'];
@@ -835,8 +836,8 @@ async function animateAddition(myCalcId) {
     updateStepBadge(null);
     if (UIState.isPracticeMode) {
         addPracticeReward(practiceFirstTryAll);
-        const bonus = practiceFirstTryAll ? ' (+2 ⭐ ¡Perfecto al primer intento!)' : ' (+1 ⭐)';
-        setExplanation(`🎉 ¡Felicitaciones! Resultado: ${formatDecimal(currentCalculationData.resultString)}${bonus}`);
+        const bonus = practiceFirstTryAll ? ' (+2 estrellas, al primer intento)' : ' (+1 estrella)';
+        setExplanation(`¡Felicitaciones! Resultado: ${formatDecimal(currentCalculationData.resultString)}${bonus}`);
         leerEnVoz('¡Felicitaciones! ¡Lo lograste!');
         launchConfetti();
     } else {
@@ -944,8 +945,8 @@ async function animateSubtraction(myCalcId) {
     updateStepBadge(null);
     if (UIState.isPracticeMode) {
         addPracticeReward(practiceFirstTryAll);
-        const bonus = practiceFirstTryAll ? ' (+2 ⭐ ¡Perfecto al primer intento!)' : ' (+1 ⭐)';
-        setExplanation(`🎉 ¡Excelente resta! Resultado: ${formatDecimal(currentCalculationData.resultString)}${bonus}`);
+        const bonus = practiceFirstTryAll ? ' (+2 estrellas, al primer intento)' : ' (+1 estrella)';
+        setExplanation(`¡Excelente resta! Resultado: ${formatDecimal(currentCalculationData.resultString)}${bonus}`);
         leerEnVoz('¡Excelente! ¡Terminaste la resta!');
         launchConfetti();
     } else {
@@ -1377,7 +1378,7 @@ export function renderProcedure() {
         const speaker = document.createElement('span');
         speaker.className = 'speaker-icon';
         speaker.setAttribute('aria-hidden', 'true');
-        speaker.textContent = '🔊';
+        speaker.innerHTML = Icons.megaphone;
 
         li.appendChild(textSpan);
         li.appendChild(speaker);

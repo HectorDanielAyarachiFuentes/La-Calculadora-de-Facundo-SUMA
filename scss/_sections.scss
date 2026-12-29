@@ -18,14 +18,34 @@
     transition: opacity 0.16s ease, color $transition-medium;
 }
 
+#procedure-section h2,
+#history-section h2 {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-family: 'Fredoka', $font-family-primary;
+    font-size: 1.02rem;
+    font-weight: 700;
+    color: #9f1239;
+    border-bottom: 1.5px dashed #fde68a;
+    padding-bottom: 0.4rem;
+    margin: 0 0 0.55rem;
+    flex-shrink: 0;
+    transition: color $transition-medium, border-color $transition-medium;
+
+    .heading-svg {
+        flex-shrink: 0;
+    }
+}
+
 .section-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
-    border-bottom: 1.5px solid #e2e8f0;
-    padding-bottom: 0.45rem;
-    margin-bottom: 0.65rem;
+    border-bottom: 1.5px dashed #fde68a;
+    padding-bottom: 0.4rem;
+    margin-bottom: 0.55rem;
     flex-shrink: 0;
 
     h2 {
@@ -35,16 +55,86 @@
     }
 }
 
-#procedure-section h2,
-#history-section h2 {
-    font-size: 1rem;
-    font-weight: 800;
-    color: #334155;
-    border-bottom: 1.5px solid #e2e8f0;
-    padding-bottom: 0.45rem;
-    margin: 0 0 0.65rem;
+.section-header-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
     flex-shrink: 0;
-    transition: color $transition-medium, border-color $transition-medium;
+}
+
+.btn-expand-panel {
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border-radius: 7px;
+    border: 1px solid #fcd34d;
+    background: #fffbeb;
+    color: #92400e;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: $transition-fast;
+
+    &:hover,
+    &.is-active {
+        border-color: #e11d48;
+        color: #be123c;
+        background: #ffe4e6;
+    }
+}
+
+// Modo expandido: el panel elegido ocupa todo el alto y los demás se aplastan
+.side-column.is-expanded-history {
+    #history-section {
+        flex: 1 1 auto !important;
+        max-height: none !important;
+    }
+    #procedure-section {
+        flex: 0 0 auto !important;
+        min-height: 0 !important;
+        padding-top: 0.55rem;
+        padding-bottom: 0.55rem;
+
+        .section-header {
+            margin-bottom: 0;
+            padding-bottom: 0;
+            border-bottom: none;
+        }
+        #procedure-list {
+            display: none;
+        }
+    }
+    .controls-card,
+    .explanation-card {
+        display: none;
+    }
+}
+
+.side-column.is-expanded-procedure {
+    #procedure-section {
+        flex: 1 1 auto !important;
+        max-height: none !important;
+    }
+    #history-section {
+        flex: 0 0 auto !important;
+        min-height: 0 !important;
+        padding-top: 0.55rem;
+        padding-bottom: 0.55rem;
+
+        .section-header {
+            margin-bottom: 0;
+            padding-bottom: 0;
+            border-bottom: none;
+        }
+        #history-list {
+            display: none;
+        }
+    }
+    .controls-card,
+    .explanation-card {
+        display: none;
+    }
 }
 
 .btn-clear-history {
@@ -129,8 +219,9 @@
 }
 
 .speaker-icon {
-    opacity: 0.55;
-    font-size: 1rem;
+    display: inline-flex;
+    align-items: center;
+    opacity: 0.8;
     flex-shrink: 0;
     transition: opacity $transition-fast, transform $transition-fast;
 }
@@ -149,7 +240,7 @@
             pointer-events: none;
         }
         &::after {
-            content: '🙈 Historial oculto en Modo Práctica';
+            content: 'Historial oculto en Modo Práctica';
             position: absolute;
             inset: 42px 10px 10px;
             display: flex;
@@ -157,10 +248,11 @@
             justify-content: center;
             text-align: center;
             font-size: 0.86rem;
-            font-weight: 700;
-            color: #475569;
-            background: rgba(248, 250, 252, 0.72);
-            border-radius: 10px;
+            font-weight: 800;
+            color: #92400e;
+            background: rgba(255, 251, 235, 0.88);
+            border: 1.5px dashed #f59e0b;
+            border-radius: 12px;
             padding: 0.5rem;
         }
     }

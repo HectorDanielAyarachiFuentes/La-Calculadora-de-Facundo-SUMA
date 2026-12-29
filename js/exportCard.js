@@ -138,6 +138,18 @@ function renderSumCardCanvas(calcData, steps = []) {
         ctx.lineTo(CARD_W, y);
         ctx.stroke();
     }
+    // Franja superior de toldo de circo
+    const stripeColors = ['#e11d48', '#fff7ed', '#f59e0b', '#fff7ed'];
+    const stripeWidths = [28, 24, 10, 24];
+    let sx = 0;
+    let si = 0;
+    while (sx < CARD_W) {
+        const w = stripeWidths[si % stripeWidths.length];
+        ctx.fillStyle = stripeColors[si % stripeColors.length];
+        ctx.fillRect(sx, 0, w, 10);
+        sx += w;
+        si++;
+    }
     ctx.restore();
 
     roundRect(ctx, 1, 1, CARD_W - 2, CARD_H - 2, 22);
@@ -146,10 +158,10 @@ function renderSumCardCanvas(calcData, steps = []) {
     ctx.stroke();
 
     // Título
-    ctx.font = `800 22px 'Nunito', 'Segoe UI', sans-serif`;
-    ctx.fillStyle = palette.title;
+    ctx.font = `800 22px 'Fredoka', 'Nunito', 'Segoe UI', sans-serif`;
+    ctx.fillStyle = isDark ? '#fde68a' : '#9f1239';
     ctx.textAlign = 'center';
-    ctx.fillText('🧮 La Calculadora de Facundo +', CARD_W / 2, 46);
+    ctx.fillText('La Calculadora de Facundo +', CARD_W / 2, 48);
 
     // Panel izquierdo: procedimiento resumido
     if (steps.length > 0) {

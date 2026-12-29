@@ -20,23 +20,23 @@
 @mixin custom-scrollbar {
     // Para Firefox
     scrollbar-width: thin;
-    scrollbar-color: $primary-purple rgba($primary-purple, 0.1);
+    scrollbar-color: #f59e0b rgba(245, 158, 11, 0.14);
 
     // Para Chrome, Safari y Edge
     &::-webkit-scrollbar {
-        width: 8px;
+        width: 7px;
     }
 
     &::-webkit-scrollbar-track {
-        background: transparent; // El fondo del track será el del contenedor
+        background: transparent;
     }
 
     &::-webkit-scrollbar-thumb {
-        background-color: rgba($primary-purple, 0.5);
-        border-radius: 10px;
+        background-color: rgba(245, 158, 11, 0.6);
+        border-radius: 999px;
 
         &:hover {
-            background-color: rgba($primary-purple, 0.7);
+            background-color: rgba(217, 119, 6, 0.85);
         }
     }
 }

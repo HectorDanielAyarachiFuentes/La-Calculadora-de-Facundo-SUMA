@@ -1,6 +1,7 @@
 // js/ui.js
 
 import { setExplanation, formatDecimal, normalizeNumberString, STATS_STORAGE_KEY } from './utils.js';
+import { Icons } from './icons.js';
 
 // --- 1. SELECCIÓN DE ELEMENTOS ---
 export const Elements = {
@@ -197,7 +198,7 @@ export function renderOperands(handleSaveEditCallback) {
             deleteBtn.className = 'delete-btn';
             deleteBtn.dataset.index = String(index);
             deleteBtn.setAttribute('aria-label', `Eliminar ${formatDecimal(num)}`);
-            deleteBtn.textContent = '×';
+            deleteBtn.innerHTML = Icons.close;
             item.appendChild(deleteBtn);
 
             const roleTag = document.createElement('span');
@@ -314,7 +315,7 @@ export function setUIMode(mode) {
 
 export function setPauseButtonState(paused) {
     if (!Elements.pauseBtnIcon || !Elements.pauseBtnText || !Elements.pauseBtn) return;
-    Elements.pauseBtnIcon.textContent = paused ? '▶️' : '⏸';
+    Elements.pauseBtnIcon.innerHTML = paused ? Icons.play : Icons.pause;
     Elements.pauseBtnText.textContent = paused ? 'Reanudar' : 'Pausar';
     Elements.pauseBtn.setAttribute('aria-label', paused ? 'Reanudar animación' : 'Pausar animación');
     Elements.pauseBtn.classList.toggle('is-paused', paused);

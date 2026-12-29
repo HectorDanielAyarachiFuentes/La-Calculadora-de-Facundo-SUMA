@@ -6,40 +6,42 @@
 // Selector de operación (+ Suma / − Resta) sobre la esquina superior izquierda de la pizarra
 .operation-switcher {
     display: inline-flex;
-    background: #f1f5f9;
-    border-radius: 12px;
+    background: #fef3c7;
+    border: 1.5px solid #fcd34d;
+    border-radius: 14px;
     padding: 3px;
-    gap: 2px;
+    gap: 3px;
 
     .op-btn {
         border: none;
         background: transparent;
-        color: #64748b;
+        color: #92400e;
         font-family: $font-family-primary;
-        font-weight: 700;
+        font-weight: 800;
         font-size: 0.9rem;
-        padding: 0.42rem 1rem;
-        border-radius: 9px;
+        padding: 0.38rem 0.95rem;
+        border-radius: 10px;
         cursor: pointer;
         display: inline-flex;
         align-items: center;
         gap: 0.35rem;
         transition: $transition-fast;
 
-        .op-symbol {
-            font-size: 1.05rem;
-            font-weight: 800;
-            line-height: 1;
+        .op-svg.op-plus {
+            color: #16a34a;
+        }
+        .op-svg.op-minus {
+            color: #e11d48;
         }
 
         &:hover {
-            color: $result-dark;
+            color: #78350f;
         }
 
         &.active {
             background: #ffffff;
-            color: $primary-purple;
-            box-shadow: 0 1px 4px rgba(15, 23, 42, 0.1);
+            color: #9f1239;
+            box-shadow: 0 2px 0 #f59e0b;
         }
     }
 }
@@ -51,36 +53,44 @@
 }
 
 .board-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
     padding: 0.28rem 0.72rem;
     font-family: $font-family-primary;
     font-size: 0.8rem;
-    font-weight: 700;
-    color: #64748b;
-    background: transparent;
-    border: 1px solid #cbd5e1;
+    font-weight: 800;
+    color: #92400e;
+    background: #fffbeb;
+    border: 1.5px solid #fcd34d;
     border-radius: 999px;
     cursor: pointer;
     transition: $transition-fast;
 
+    svg {
+        flex-shrink: 0;
+    }
+
     &:hover {
-        border-color: $primary-purple;
-        color: $primary-purple;
+        border-color: #e11d48;
+        color: #e11d48;
     }
 
     &.active {
-        background: rgba($primary-purple, 0.12);
-        border-color: $primary-purple;
-        color: $primary-purple;
+        background: #ffe4e6;
+        border-color: #e11d48;
+        color: #be123c;
     }
 }
 
-// Gran pizarra izquierda (se ajusta exactamente al alto disponible sin scroll de página)
+// Gran pizarra izquierda (papel limpio y alegre con marco cálido)
 #whiteboard {
     flex: 1 1 auto;
     min-height: 0;
     background-color: #ffffff;
-    border: 1.5px solid #e2e8f0;
-    border-radius: 18px;
+    border: 2px solid #fde68a;
+    border-radius: 20px;
+    box-shadow: 0 4px 0 #fde68a;
     padding: 16px 20px;
     position: relative;
     display: flex;
@@ -88,7 +98,7 @@
     justify-content: center;
     align-items: center;
     overflow: hidden;
-    transition: background-color $transition-medium, border-color $transition-medium;
+    transition: background-color $transition-medium, border-color $transition-medium, box-shadow $transition-medium;
 }
 
 @media (max-width: 960px) {
@@ -340,71 +350,86 @@
     }
 }
 
-// Botones principales
+// Botones principales estilo bloque táctil de primaria/circo
 .btn-add,
 .btn-calculate,
 .btn-reset,
 .btn-replay,
 .btn-download {
-    padding: 0.62rem 1.05rem;
+    padding: 0.6rem 1.05rem;
     font-size: 0.9rem;
-    font-weight: 700;
+    font-weight: 800;
     font-family: $font-family-primary;
     border: none;
-    border-radius: 10px;
+    border-radius: 12px;
     cursor: pointer;
-    transition: background-color $transition-fast, color $transition-fast, opacity $transition-fast, transform $transition-fast;
+    transition: background-color $transition-fast, color $transition-fast, opacity $transition-fast, transform $transition-fast, box-shadow $transition-fast;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 5px;
+    gap: 6px;
     white-space: nowrap;
+
+    svg {
+        flex-shrink: 0;
+    }
 
     &:hover:not(:disabled) {
         transform: translateY(-1px);
     }
+
+    &:active:not(:disabled) {
+        transform: translateY(2px);
+        box-shadow: none !important;
+    }
 }
 
 .btn-add {
-    background: $primary-purple;
+    background: #e11d48;
     color: #fff;
+    box-shadow: 0 3px 0 #9f1239;
     &:hover {
-        background: color.adjust($primary-purple, $lightness: -6%);
+        background: #be123c;
     }
 }
 
 .btn-calculate {
     background-color: #16a34a;
     color: #fff;
+    box-shadow: 0 3px 0 #15803d;
     flex: 1 1 auto;
     &:hover:not(:disabled) {
         background-color: #15803d;
     }
     &:disabled {
         opacity: 0.45;
+        box-shadow: none;
         cursor: not-allowed;
         transform: none;
     }
 }
 
 .btn-replay {
-    background-color: $primary-purple;
+    background-color: #2563eb;
     color: #fff;
+    box-shadow: 0 3px 0 #1d4ed8;
     flex: 1 1 auto;
 }
 
 .btn-download {
-    background-color: #0d9488;
-    color: #fff;
+    background-color: #f59e0b;
+    color: #ffffff;
+    box-shadow: 0 3px 0 #b45309;
 }
 
 .btn-reset {
-    background-color: transparent;
-    color: #475569;
-    border: 1.5px solid #cbd5e1;
+    background-color: #fffbeb;
+    color: #92400e;
+    border: 1.5px solid #fcd34d;
+    box-shadow: 0 2px 0 #fde68a;
     &:hover {
-        background-color: #e2e8f0;
-        color: #0f172a;
+        background-color: #fef3c7;
+        color: #78350f;
     }
 }
 
@@ -469,9 +494,12 @@
     margin-bottom: 0.45rem;
 
     .generator-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
         font-size: 0.78rem;
-        font-weight: 700;
-        color: #94a3b8;
+        font-weight: 800;
+        color: #b45309;
         margin-right: 0.15rem;
     }
 
@@ -529,11 +557,21 @@
 .practice-stats {
     display: inline-flex;
     align-items: center;
-    gap: 0.7rem;
-    font-size: 0.84rem;
-    font-weight: 700;
-    color: var(--text-color);
+    gap: 0.5rem;
+    font-size: 0.86rem;
+    font-weight: 800;
+    color: #92400e;
     margin-top: 0.35rem;
+
+    .stat-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.28rem;
+        padding: 0.16rem 0.55rem;
+        border-radius: 999px;
+        background: #fef3c7;
+        border: 1.5px solid #fcd34d;
+    }
 }
 
 // Controles paso a paso debajo de la pizarra
@@ -546,20 +584,28 @@
     margin-top: 0.45rem;
 
     .step-btn {
-        padding: 0.4rem 0.85rem;
-        border-radius: 8px;
-        border: 1px solid #cbd5e1;
-        background: transparent;
-        color: #475569;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.3rem;
+        padding: 0.38rem 0.8rem;
+        border-radius: 10px;
+        border: 1.5px solid #fcd34d;
+        background: #fffbeb;
+        color: #92400e;
         font-family: $font-family-primary;
-        font-weight: 700;
-        font-size: 0.84rem;
+        font-weight: 800;
+        font-size: 0.82rem;
         cursor: pointer;
         transition: $transition-fast;
 
+        .btn-icon-slot {
+            display: inline-flex;
+            align-items: center;
+        }
+
         &:hover:not(:disabled) {
-            border-color: $primary-purple;
-            color: $primary-purple;
+            border-color: #e11d48;
+            color: #be123c;
         }
 
         &:disabled {
@@ -568,22 +614,23 @@
         }
 
         &.is-paused {
-            border-color: $carry-orange;
-            color: $carry-orange;
+            border-color: #e11d48;
+            color: #be123c;
+            background: #ffe4e6;
         }
     }
 }
 
 // Botón de tema
 .theme-btn {
-    background: transparent;
-    border: 1px solid #e2e8f0;
-    color: $result-dark;
-    border-radius: 10px;
-    width: 36px;
-    height: 36px;
-    font-size: 1.05rem;
+    background: #fffbeb;
+    border: 1.5px solid #fcd34d;
+    color: #92400e;
+    border-radius: 12px;
+    width: 38px;
+    height: 38px;
     cursor: pointer;
+    box-shadow: 0 2px 0 #fde68a;
     transition: $transition-fast;
     display: inline-flex;
     justify-content: center;
@@ -591,7 +638,8 @@
     flex-shrink: 0;
 
     &:hover {
-        background: #f1f5f9;
+        background: #fef3c7;
+        transform: translateY(-1px);
     }
 }
 
