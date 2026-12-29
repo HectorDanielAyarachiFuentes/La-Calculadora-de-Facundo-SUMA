@@ -69,7 +69,10 @@ function generateExercise(level) {
         nums = [String(randomInt(15, 89)), String(randomInt(12, 79))];
     } else if (level === 'hard') {
         if (isSub) {
-            nums = [String(randomInt(200, 999)), String(randomInt(105, 899))];
+            const m = randomInt(500, 999);
+            const s1 = randomInt(100, 290);
+            const s2 = randomInt(40, Math.min(200, m - s1 - 10));
+            nums = [String(m), String(s1), String(s2)];
         } else {
             nums = [
                 String(randomInt(120, 899)),
@@ -148,9 +151,6 @@ document.addEventListener('DOMContentLoaded', () => {
             const nextOp = btn.dataset.op === 'sub' ? 'sub' : 'add';
             if (nextOp === UIState.operation) return;
             UIState.operation = nextOp;
-            if (nextOp === 'sub' && UIState.numbersToSum.length > 2) {
-                UIState.numbersToSum = UIState.numbersToSum.slice(0, 2);
-            }
             updateOperationLabels();
             resetCalculationState();
             setUIMode('input');

@@ -320,7 +320,8 @@ function renderSumCardCanvas(calcData, steps = []) {
         const rr = reduceToSingleDigit(sumDigits(resultString));
         ctx.fillText(`${expr}   ·   Prueba del 9: ${lr.value} = ${rr.value} ✓`, (PROC_W + CARD_W) / 2, exprY);
     } else {
-        ctx.fillText(`${expr}   ·   ${formatDecimal(resultString)} + ${formatDecimal(originalNumbers[1])} = ${formatDecimal(originalNumbers[0])} ✓`, (PROC_W + CARD_W) / 2, exprY);
+        const subs = originalNumbers.slice(1).map(formatDecimal).join(' + ');
+        ctx.fillText(`${expr}   ·   ${formatDecimal(resultString)} + ${subs} = ${formatDecimal(originalNumbers[0])} ✓`, (PROC_W + CARD_W) / 2, exprY);
     }
 
     // Branding

@@ -256,11 +256,18 @@ function buildStepSpeech(stepData, calcData, hasExplainedPaddingZero, setHasExpl
 
     if (operation === 'sub') {
         desc += `Columna de las ${columnName}. `;
+        const hasMultiSub = stepData.bottomDigits && stepData.bottomDigits.length > 1;
+        const subSpeech = hasMultiSub
+            ? `la suma de ${stepData.bottomDigits.map(numeroALetras).join(' más ')}, que es ${numeroALetras(stepData.bottomDigit)}`
+            : numeroALetras(stepData.bottomDigit);
         if (stepData.borrowed) {
-            desc += `Como ${numeroALetras(stepData.originalTopDigit)} es menor que ${numeroALetras(stepData.bottomDigit)}, pedimos una decena prestada a la columna de al lado. `;
-            desc += `Ahora tenemos ${numeroALetras(stepData.topDigit)} menos ${numeroALetras(stepData.bottomDigit)}, que es igual a ${numeroALetras(stepData.resultDigit)}. `;
+            const pText = stepData.borrowAmount > 1
+                ? `pedimos ${numeroALetras(stepData.borrowAmount)} prestados`
+                : 'pedimos una decena prestada';
+            desc += `Como ${numeroALetras(stepData.originalTopDigit)} es menor que ${numeroALetras(stepData.bottomDigit)}, ${pText} a la columna de al lado. `;
+            desc += `Ahora restamos ${numeroALetras(stepData.topDigit)} menos ${subSpeech}, y nos queda ${numeroALetras(stepData.resultDigit)}. `;
         } else {
-            desc += `Restamos ${numeroALetras(stepData.topDigit)} menos ${numeroALetras(stepData.bottomDigit)}, que da ${numeroALetras(stepData.resultDigit)}. `;
+            desc += `Restamos ${numeroALetras(stepData.topDigit)} menos ${subSpeech}, que da ${numeroALetras(stepData.resultDigit)}. `;
         }
         if (isDecimalColumn && stepIndex === decimalPosition - 1) {
             desc += '¡Momento clave! Como terminamos los decimales, ahora bajamos la coma. ';

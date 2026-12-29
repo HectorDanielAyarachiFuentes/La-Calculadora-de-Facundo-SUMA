@@ -135,6 +135,37 @@
     transition: opacity $transition-fast, transform $transition-fast;
 }
 
+#history-section {
+    position: relative;
+
+    &.is-practice-locked {
+        #history-list {
+            filter: blur(8px);
+            user-select: none;
+            pointer-events: none;
+        }
+        #clearHistoryBtn {
+            visibility: hidden;
+            pointer-events: none;
+        }
+        &::after {
+            content: '🙈 Historial oculto en Modo Práctica';
+            position: absolute;
+            inset: 42px 10px 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            font-size: 0.86rem;
+            font-weight: 700;
+            color: #475569;
+            background: rgba(248, 250, 252, 0.72);
+            border-radius: 10px;
+            padding: 0.5rem;
+        }
+    }
+}
+
 #history-list li:not(.panel-empty) {
     background: #ffffff;
     padding: 0.45rem 0.65rem;

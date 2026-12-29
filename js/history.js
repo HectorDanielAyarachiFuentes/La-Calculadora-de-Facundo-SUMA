@@ -98,7 +98,10 @@ export function computeResultString(calcData) {
     const { paddedNumbers, decimalPosition = 0, operation = 'add' } = calcData;
     let result;
     if (operation === 'sub') {
-        result = BigInt(paddedNumbers[0]) - BigInt(paddedNumbers[1]);
+        result = paddedNumbers.slice(1).reduce(
+            (acc, numStr) => acc - BigInt(numStr),
+            BigInt(paddedNumbers[0])
+        );
     } else {
         result = paddedNumbers.reduce((acc, numStr) => acc + BigInt(numStr), BigInt(0));
     }

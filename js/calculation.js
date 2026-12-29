@@ -22,7 +22,7 @@ import {
     Y_START,
     ROW_HEIGHT
 } from './utils.js';
-import { addCalculationToHistory } from './history.js';
+import { addCalculationToHistory, computeResultString } from './history.js';
 import { setupVoiceReader, leerEnVoz, speakPraise, speakRetry, stopSpeaking } from './voiceAssistant.js';
 import { launchConfetti } from './confetti.js';
 
@@ -50,6 +50,7 @@ export function resetCalculationState() {
     isPaused = false;
     isShowingResult = false;
     flushPauseResolvers();
+    setPracticeLockUI(false);
     currentCalculationData = null;
     procedureSteps = [];
     hasExplainedPaddingZero = false;
@@ -137,10 +138,27 @@ export function buildCalculationData(numbers, operation = 'add') {
     let orderedNumbers = [...numbers];
     let swapped = false;
 
-    if (operation === 'sub' && orderedNumbers.length === 2) {
-        if (compareDecimalStrings(orderedNumbers[0], orderedNumbers[1]) < 0) {
-            orderedNumbers = [orderedNumbers[1], orderedNumbers[0]];
-            swapped = true;
+    if (operation === 'sub' && orderedNumbers.length >= 2) {
+        const alignScale = orderedNumbers.reduce((max, n) => Math.max(max, (n.split('.')[1] || '').length), 0);
+        const toBig = (n) => {
+            const [i = '0', f = ''] = n.split('.');
+            return BigInt(i + f.padEnd(alignScale, '0'));
+        };
+        const bigs = orderedNumbers.map(toBig);
+        const totalAll = bigs.reduce((a, b) => a + b, BigInt(0));
+
+        // Si el primero no alcanza para restar los demás, buscamos el mayor que alcance
+        if (bigs[0] < totalAll - bigs[0]) {
+            let maxIdx = 0;
+            for (let k = 1; k < bigs.length; k++) {
+                if (bigs[k] > bigs[maxIdx]) maxIdx = k;
+            }
+            if (maxIdx !== 0) {
+                const chosen = orderedNumbers[maxIdx];
+                orderedNumbers.splice(maxIdx, 1);
+                orderedNumbers.unshift(chosen);
+                swapped = true;
+            }
         }
     }
 
@@ -206,33 +224,47 @@ export function computeSteps(calcData, metrics) {
 
     if (operation === 'sub') {
         const workingTop = paddedNumbers[0].split('').map((d) => parseInt(d, 10));
-        const bottomArr = paddedNumbers[1].split('').map((d) => parseInt(d, 10));
+        const subRows = paddedNumbers.slice(1).map((row) => row.split('').map((d) => parseInt(d, 10)));
 
         for (let i = 0; i < numDigits; i++) {
             const digitIndex = numDigits - 1 - i;
             const originalTopDigit = workingTop[digitIndex];
-            const bottomDigit = bottomArr[digitIndex];
+            const bottomDigits = subRows.map((row) => row[digitIndex]);
+            const bottomSum = bottomDigits.reduce((a, b) => a + b, 0);
             const borrowEvents = [];
             let borrowed = false;
+            let borrowAmount = 0;
 
-            if (workingTop[digitIndex] < bottomDigit) {
+            if (workingTop[digitIndex] < bottomSum) {
                 borrowed = true;
+                const borrowsNeeded = Math.ceil((bottomSum - workingTop[digitIndex]) / 10);
+                borrowAmount = borrowsNeeded;
+                let remainingBorrow = borrowsNeeded;
                 let donorIdx = digitIndex - 1;
-                while (donorIdx >= 0 && workingTop[donorIdx] === 0) donorIdx--;
-                if (donorIdx >= 0) {
-                    workingTop[donorIdx] -= 1;
-                    borrowEvents.push({ digitIndex: donorIdx, newValue: workingTop[donorIdx], isDonor: true });
-                    for (let m = donorIdx + 1; m < digitIndex; m++) {
-                        workingTop[m] = 9;
-                        borrowEvents.push({ digitIndex: m, newValue: 9, isIntermediate: true });
+
+                while (remainingBorrow > 0 && donorIdx >= 0) {
+                    const oldVal = workingTop[donorIdx];
+                    if (oldVal >= remainingBorrow) {
+                        workingTop[donorIdx] = oldVal - remainingBorrow;
+                        borrowEvents.push({ digitIndex: donorIdx, newValue: workingTop[donorIdx], isDonor: true });
+                        remainingBorrow = 0;
+                    } else {
+                        const take = Math.ceil((remainingBorrow - oldVal) / 10);
+                        workingTop[donorIdx] = oldVal + take * 10 - remainingBorrow;
+                        borrowEvents.push({ digitIndex: donorIdx, newValue: workingTop[donorIdx], isIntermediate: true });
+                        remainingBorrow = take;
                     }
-                    workingTop[digitIndex] += 10;
-                    borrowEvents.push({ digitIndex, newValue: workingTop[digitIndex], isTarget: true });
+                    donorIdx--;
                 }
+
+                // Ordenar de izquierda a derecha para dibujar el arco desde el donante más lejano
+                borrowEvents.reverse();
+                workingTop[digitIndex] += borrowsNeeded * 10;
+                borrowEvents.push({ digitIndex, newValue: workingTop[digitIndex], isTarget: true });
             }
 
             const topDigit = workingTop[digitIndex];
-            const resultDigit = topDigit - bottomDigit;
+            const resultDigit = topDigit - bottomSum;
             const x = metrics ? metrics.endX - i * metrics.columnWidth : 0;
 
             steps.push({
@@ -240,7 +272,9 @@ export function computeSteps(calcData, metrics) {
                 digitIndex,
                 originalTopDigit,
                 topDigit,
-                bottomDigit,
+                bottomDigits,
+                bottomDigit: bottomSum,
+                borrowAmount,
                 resultDigit,
                 borrowed,
                 borrowEvents,
@@ -300,13 +334,15 @@ export function computeSteps(calcData, metrics) {
 export function computeVerificationData(calcData) {
     if (!calcData || !calcData.resultString) return null;
     if (calcData.operation === 'sub') {
-        const [minuendo, sustraendo] = calcData.originalNumbers;
+        const minuendo = calcData.originalNumbers[0];
+        const sustraendos = calcData.originalNumbers.slice(1);
         return {
             type: 'sub',
             minuendo,
-            sustraendo,
+            sustraendos,
+            sustraendo: sustraendos.join(' + '),
             diferencia: calcData.resultString,
-            ok: true
+            ok: !String(calcData.resultString).startsWith('-')
         };
     }
 
@@ -348,10 +384,20 @@ export async function startCalculation(numbers, replayData = null) {
     let calculationData;
     if (replayData) {
         calculationData = { ...replayData, operation: replayData.operation === 'sub' ? 'sub' : 'add' };
+        if (!calculationData.resultString) {
+            calculationData.resultString = computeResultString(calculationData);
+        }
     } else {
         calculationData = buildCalculationData(numbers, UIState.operation);
-        addCalculationToHistory(calculationData);
+        calculationData.resultString = computeResultString(calculationData);
+        // En Modo Práctica no guardamos en el historial hasta que el niño termine (¡sin spoilear!)
+        if (!UIState.isPracticeMode) {
+            addCalculationToHistory(calculationData);
+        }
     }
+
+    // Bloquear historial y controles de salto mientras resuelve en Modo Práctica
+    setPracticeLockUI(UIState.isPracticeMode);
 
     currentCalculationData = calculationData;
     const { paddedNumbers, decimalPosition, operation } = currentCalculationData;
@@ -360,9 +406,46 @@ export async function startCalculation(numbers, replayData = null) {
     procedureSteps = computeSteps(currentCalculationData, currentMetrics);
 
     if (calculationData.swapped && !replayData) {
-        setExplanation(`Acomodamos los números para restar: ${formatDecimal(calculationData.originalNumbers[0])} − ${formatDecimal(calculationData.originalNumbers[1])}.`);
+        const opStr = calculationData.operation === 'sub' ? ' − ' : ' + ';
+        setExplanation(`Acomodamos el número mayor arriba: ${calculationData.originalNumbers.map(formatDecimal).join(opStr)}.`);
         await controlledSleep(1300, myCalcId);
         if (currentCalculationId !== myCalcId) return;
+    }
+
+    // Si en resta incluso el número mayor es menor que la suma de los sustraendos, mostramos el resultado negativo exacto
+    if (calculationData.operation === 'sub' && String(calculationData.resultString).startsWith('-')) {
+        Elements.svg.setAttribute('viewBox', `0 0 ${currentMetrics.width} ${currentMetrics.height}`);
+        Elements.svg.innerHTML = '';
+        setupBaseSVG(paddedNumbers, decimalPosition, operation, calculationData.isPaddingZeroMatrix, currentMetrics, {
+            showVerification: false
+        });
+        const absRes = currentCalculationData.resultString.slice(1).replace('.', '');
+        for (let i = 0; i < absRes.length; i++) {
+            const x = currentMetrics.endX - i * currentMetrics.columnWidth;
+            Elements.svg.appendChild(createSvgElement('text', {
+                x,
+                y: currentMetrics.resultY,
+                class: 'digit result-text'
+            }, absRes[absRes.length - 1 - i]));
+        }
+        if (decimalPosition > 0) {
+            const commaX = currentMetrics.endX - decimalPosition * currentMetrics.columnWidth + currentMetrics.columnWidth / 2;
+            Elements.svg.appendChild(createSvgElement('text', {
+                x: commaX,
+                y: currentMetrics.resultY,
+                class: 'decimal-point result-comma'
+            }, ','));
+        }
+        Elements.svg.appendChild(createSvgElement('text', {
+            x: currentMetrics.endX - absRes.length * currentMetrics.columnWidth,
+            y: currentMetrics.resultY,
+            class: 'digit plus-sign-svg minus-sign-svg'
+        }, '−'));
+        procedureSteps = [];
+        setPracticeLockUI(false);
+        finalizeCalculationView();
+        setExplanation(`Los sustraendos suman más que el minuendo. El resultado exacto es ${formatDecimal(calculationData.resultString)}.`);
+        return;
     }
 
     Elements.svg.setAttribute('viewBox', `0 0 ${currentMetrics.width} ${currentMetrics.height}`);
@@ -382,11 +465,27 @@ export async function startCalculation(numbers, replayData = null) {
     finalizeCalculationView();
 }
 
+function setPracticeLockUI(locked) {
+    if (Elements.historySection) {
+        Elements.historySection.classList.toggle('is-practice-locked', locked);
+    }
+    if (Elements.stepControls && locked) {
+        Elements.stepControls.classList.add('hidden');
+    }
+}
+
 function finalizeCalculationView() {
     isPaused = false;
     isShowingResult = true;
     flushPauseResolvers();
     setPauseButtonState(false);
+
+    // Ahora sí guardamos el resultado en el historial si venía del Modo Práctica
+    if (currentCalculationData && UIState.isPracticeMode) {
+        addCalculationToHistory(currentCalculationData);
+    }
+    setPracticeLockUI(false);
+
     setUIMode('result');
     activeStepCursor = procedureSteps.length - 1;
     renderProcedure();
@@ -411,6 +510,7 @@ export function showStaticResult(calcData) {
     isPaused = false;
     isShowingResult = true;
     flushPauseResolvers();
+    setPracticeLockUI(false);
     stopSpeaking();
     setPauseButtonState(false);
 
@@ -446,6 +546,7 @@ export function stepCalculation(delta) {
     isPaused = false;
     isShowingResult = true;
     flushPauseResolvers();
+    setPracticeLockUI(false);
     setPauseButtonState(false);
     stopSpeaking();
 
@@ -594,7 +695,8 @@ function renderVerificationBanner() {
 
     if (data.type === 'sub') {
         title.textContent = 'Comprobación (Prueba de la resta): ';
-        detail.textContent = `${formatDecimal(data.diferencia)} + ${formatDecimal(data.sustraendo)} = ${formatDecimal(data.minuendo)}`;
+        const subs = data.sustraendos.map(formatDecimal).join(' + ');
+        detail.textContent = `${formatDecimal(data.diferencia)} + ${subs} = ${formatDecimal(data.minuendo)}`;
     } else {
         title.textContent = 'Comprobación (Prueba del 9): ';
         const leftChain = data.leftReduced.chain.join(' → ');
@@ -613,10 +715,14 @@ function formatLiveExplanation(step) {
     const colName = getPlaceValueLabel(step.stepIndex, decPos, false);
 
     if (currentCalculationData.operation === 'sub') {
+        const subExpr = step.bottomDigits && step.bottomDigits.length > 1
+            ? `(${step.bottomDigits.join(' + ')})`
+            : `${step.bottomDigit}`;
         if (step.borrowed) {
-            return `Columna de las ${colName}: pedimos 1 prestado. ${step.topDigit} − ${step.bottomDigit} = ${step.resultDigit}.`;
+            const pText = step.borrowAmount > 1 ? `pedimos ${step.borrowAmount} prestados` : 'pedimos 1 prestado';
+            return `Columna de las ${colName}: ${pText}. ${step.topDigit} − ${subExpr} = ${step.resultDigit}.`;
         }
-        return `Columna de las ${colName}: ${step.topDigit} − ${step.bottomDigit} = ${step.resultDigit}.`;
+        return `Columna de las ${colName}: ${step.topDigit} − ${subExpr} = ${step.resultDigit}.`;
     }
 
     if (step.isFinalCarry) {
@@ -787,7 +893,11 @@ async function animateSubtraction(myCalcId) {
         }
 
         if (step.borrowed && step.borrowEvents.length > 0) {
-            setExplanation(`En las ${getPlaceValueLabel(step.stepIndex, decimalPosition, false)}, ${step.originalTopDigit} es menor que ${step.bottomDigit}. ¡Pedimos 1 prestado!`);
+            const subLabel = step.bottomDigits && step.bottomDigits.length > 1
+                ? `${step.bottomDigit} (${step.bottomDigits.join(' + ')})`
+                : `${step.bottomDigit}`;
+            const pText = step.borrowAmount > 1 ? `¡Pedimos ${step.borrowAmount} prestados!` : '¡Pedimos 1 prestado!';
+            setExplanation(`En las ${getPlaceValueLabel(step.stepIndex, decimalPosition, false)}, ${step.originalTopDigit} es menor que ${subLabel}. ${pText}`);
             updateBorrowVisuals(step.borrowEvents);
             if (!UIState.isPracticeMode) {
                 const ok = await controlledSleep(1100, myCalcId);
@@ -1240,9 +1350,14 @@ export function renderProcedure() {
 
         if (isSub) {
             const colName = getPlaceValueLabel(step.stepIndex, decPos, false);
-            const borrowText = step.borrowed ? ' (pidiendo 1 prestado)' : '';
+            const borrowText = step.borrowed
+                ? ` (pidiendo ${step.borrowAmount > 1 ? `${step.borrowAmount} prestados` : '1 prestado'})`
+                : '';
+            const subExpr = step.bottomDigits && step.bottomDigits.length > 1
+                ? `(${step.bottomDigits.join(' + ')})`
+                : `${step.bottomDigit}`;
             textSpan.appendChild(document.createTextNode(
-                `Columna de las ${colName}${borrowText}. ${step.topDigit} − ${step.bottomDigit} = ${step.resultDigit}.`
+                `Columna de las ${colName}${borrowText}. ${step.topDigit} − ${subExpr} = ${step.resultDigit}.`
             ));
         } else if (step.isFinalCarry) {
             const label = document.createElement('strong');

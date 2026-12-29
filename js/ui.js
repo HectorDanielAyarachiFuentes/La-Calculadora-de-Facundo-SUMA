@@ -117,11 +117,6 @@ export function updateOperationLabels() {
 }
 
 export function addNumber(renderOperandsCallback) {
-    if (UIState.operation === 'sub' && UIState.numbersToSum.length >= 2) {
-        setExplanation('La resta visual usa 2 números. Borra o edita uno para cambiarlos.');
-        return;
-    }
-
     const normalized = normalizeNumberString(Elements.numberInput.value);
     if (normalized !== null) {
         UIState.numbersToSum.push(normalized);
@@ -239,19 +234,17 @@ export function renderOperands(handleSaveEditCallback) {
         Elements.operandsContainer.appendChild(sheet);
     }
 
-    const canCalculate = isSub
-        ? UIState.numbersToSum.length === 2
-        : UIState.numbersToSum.length >= 2;
+    const canCalculate = UIState.numbersToSum.length >= 2;
 
     Elements.calculateBtn.disabled = !canCalculate || UIState.editingIndex !== null;
 
     if (UIState.editingIndex !== null) {
         setExplanation('Editando... Pulsa Enter para guardar, o Esc para cancelar.');
     } else if (isSub) {
-        if (UIState.numbersToSum.length === 2) {
-            setExplanation('¡Listo para restar! Si el primero es menor, los acomodaremos automáticamente.');
+        if (UIState.numbersToSum.length >= 2) {
+            setExplanation('¡Listo para restar! O añade más sustraendos.');
         } else {
-            setExplanation('Añade 2 números para empezar la resta.');
+            setExplanation('Añade al menos dos números para empezar la resta.');
         }
     } else if (UIState.numbersToSum.length >= 2) {
         setExplanation('¡Listo para sumar! O sigue añadiendo números.');
