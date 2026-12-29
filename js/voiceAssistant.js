@@ -1,233 +1,327 @@
 // js/voiceAssistant.js
 
-import { Elements } from './ui.js'; // Necesario para Elements.procedureList
-import { speedMultiplier } from './utils.js'; // Obtenemos el multiplicador actual
+import { Elements } from './ui.js';
+import { speedMultiplier, getPlaceValueLabel } from './utils.js';
 
-// --- Funciones de conversión de números a letras ---
-const unidades = ["", "un", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve"];
-const especiales = ["diez", "once", "doce", "trece", "catorce", "quince", "dieciseis", "diecisiete", "dieciocho", "diecinueve"];
-const decenas = ["", "", "veinte", "treinta", "cuarenta", "cincuenta", "sesenta", "setenta", "ochenta", "noventa"];
-const centenas = ["", "ciento", "doscientos", "trescientos", "cuatrocientos", "quinientos", "seiscientos", "setecientos", "ochocientos", "novecientos"];
+// --- Conversión de números a letras ---
+const unidades = ['', 'un', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve'];
+const especiales = ['diez', 'once', 'doce', 'trece', 'catorce', 'quince', 'dieciséis', 'diecisiete', 'dieciocho', 'diecinueve'];
+const decenas = ['', '', 'veinte', 'treinta', 'cuarenta', 'cincuenta', 'sesenta', 'setenta', 'ochenta', 'noventa'];
+const centenas = ['', 'ciento', 'doscientos', 'trescientos', 'cuatrocientos', 'quinientos', 'seiscientos', 'setecientos', 'ochocientos', 'novecientos'];
 
 export function numeroALetras(n) {
-    if (n === 0) return "cero";
-    if (n < 0) return "menos " + numeroALetras(Math.abs(n));
-    let partes = [];
-    if (Math.floor(n / 1000000) > 0) { const millones = Math.floor(n / 1000000); partes.push((millones === 1 ? "un millón" : numeroALetras(millones) + " millones")); n %= 1000000; }
-    if (Math.floor(n / 1000) > 0) { const miles = Math.floor(n / 1000); partes.push((miles === 1 ? "mil" : numeroALetras(miles) + " mil")); n %= 1000; }
-    if (Math.floor(n / 100) > 0) { const cent = Math.floor(n / 100); partes.push((cent === 1 && n % 100 > 0 ? "ciento" : centenas[cent])); n %= 100; }
-    if (n > 0) {
-        if (n < 10) { partes.push(unidades[n]); } else if (n < 20) { partes.push(especiales[n - 10]); } else if (n < 30) { partes.push("veinti" + unidades[n - 20]); } else { const dec = Math.floor(n / 10); let temp = decenas[dec]; if (n % 10 > 0) { temp += " y " + unidades[n % 10]; } partes.push(temp); }
+    if (n === 0) return 'cero';
+    if (n < 0) return 'menos ' + numeroALetras(Math.abs(n));
+    const partes = [];
+    if (Math.floor(n / 1000000) > 0) {
+        const millones = Math.floor(n / 1000000);
+        partes.push(millones === 1 ? 'un millón' : numeroALetras(millones) + ' millones');
+        n %= 1000000;
     }
-    return partes.join(" ");
+    if (Math.floor(n / 1000) > 0) {
+        const miles = Math.floor(n / 1000);
+        partes.push(miles === 1 ? 'mil' : numeroALetras(miles) + ' mil');
+        n %= 1000;
+    }
+    if (Math.floor(n / 100) > 0) {
+        const cent = Math.floor(n / 100);
+        partes.push(cent === 1 && n % 100 === 0 ? 'cien' : centenas[cent]);
+        n %= 100;
+    }
+    if (n > 0) {
+        if (n < 10) {
+            partes.push(unidades[n]);
+        } else if (n < 20) {
+            partes.push(especiales[n - 10]);
+        } else if (n < 30) {
+            partes.push(n === 20 ? 'veinte' : 'veinti' + unidades[n - 20]);
+        } else {
+            const dec = Math.floor(n / 10);
+            let temp = decenas[dec];
+            if (n % 10 > 0) temp += ' y ' + unidades[n % 10];
+            partes.push(temp);
+        }
+    }
+    return partes.join(' ');
 }
 
-// --- Frases de motivación y explicaciones ---
-const kidMotivations = ["Puedes brillar, ¡no importa de qué estés hecho!", "La perfección no existe, eres hermoso como eres. Con todas tus imperfecciones lograrás lo que quieras, te lo juro por Dieguito Maradona.", "¡Cada error es una oportunidad para aprender algo nuevo! ¡Sigue intentando!", "¡Eres más valiente de lo que crees y más inteligente de lo que piensas!", "¡Wow, qué bien lo estás haciendo! Cada suma te hace más fuerte.", "El secreto para salir adelante es empezar. ¡Y tú ya empezaste!"];
-const adultMotivations = ["Eres el mejor.", "Gracias por enseñar con paciencia. Estás construyendo la confianza de un niño, un número a la vez.", "Recuerda que el objetivo no es la respuesta correcta, sino el proceso de aprender y descubrir juntos.", "Tu apoyo y ánimo son las herramientas más importantes en este viaje de aprendizaje.", "Celebrar los pequeños logros crea grandes aprendices. ¡Sigue así!", "Enseñar es dejar una huella en el futuro. Gracias por tu dedicación."];
+// --- Frases motivacionales y educativas ---
+const kidMotivations = [
+    '¡Puedes brillar, no importa cuánto cueste al principio!',
+    '¡Cada error es una oportunidad para aprender algo nuevo! Sigue intentando.',
+    '¡Eres más valiente de lo que crees y más inteligente de lo que piensas!',
+    '¡Qué bien lo estás haciendo! Cada cuenta te hace más fuerte.',
+    'El secreto para aprender es empezar. ¡Y tú ya empezaste!',
+    '¡Con práctica y curiosidad puedes resolver cualquier desafío!'
+];
 
-const columnCompletePhrases = ["¡Perfecto!", "¡Así se hace!", "¡Muy bien!", "¡Genial!", "¡Vamos de maravilla!", "¡Eso es!"];
-const noCarryPhrases = ["¡Estupendo! Aquí no nos llevamos nada.", "¡Fácil! Como no nos llevamos nada, pasamos a la siguiente.", "¡Bien hecho! No hay llevada, así que seguimos."];
-const finalResultPhrases = ["¡Y lo logramos! ¡Qué gran trabajo has hecho!", "¡Misión cumplida! La suma es correcta. ¡Eres un genio de las mates!", "¡Terminamos! Y el resultado es perfecto. ¡Estoy muy orgulloso de ti!"];
+const adultMotivations = [
+    'Eres un gran guía.',
+    'Gracias por enseñar con paciencia. Estás construyendo la confianza de un niño, un número a la vez.',
+    'Recuerda que el objetivo no es solo la respuesta correcta, sino disfrutar el proceso de aprender juntos.',
+    'Tu apoyo y ánimo son las herramientas más importantes en este viaje de aprendizaje.',
+    'Celebrar los pequeños logros crea grandes aprendices. ¡Sigue así!',
+    'Enseñar es dejar una huella en el futuro. Gracias por tu dedicación.'
+];
 
-/**
- * Devuelve una frase aleatoria de un array dado.
- * @param {Array<string>} phrases - El array de frases.
- * @returns {string} Una frase aleatoria.
- */
+const columnCompletePhrases = ['¡Perfecto!', '¡Así se hace!', '¡Muy bien!', '¡Genial!', '¡Vamos de maravilla!', '¡Eso es!'];
+const noCarryPhrases = ['¡Estupendo! Aquí no nos llevamos nada.', '¡Fácil! No hay llevada, así que seguimos.', '¡Bien hecho! Pasamos a la siguiente columna.'];
+const finalResultPhrases = ['¡Y lo logramos! ¡Qué gran trabajo has hecho!', '¡Misión cumplida! La cuenta es correcta.', '¡Terminamos! Y el resultado es perfecto. ¡Estoy muy orgulloso de ti!'];
+
 function getRandomPhrase(phrases) {
     return phrases[Math.floor(Math.random() * phrases.length)];
 }
 
-/**
- * Lee un texto en voz alta usando la API SpeechSynthesis.
- * @param {string} texto - El texto a leer.
- */
-export function leerEnVoz(texto) {
-    if ('speechSynthesis' in window) {
-        const utter = new SpeechSynthesisUtterance(texto);
-        utter.lang = 'es-ES';
-        
-        // speedMultiplier: 2.0 (lento) -> rate 0.5
-        // speedMultiplier: 1.0 (normal) -> rate 1.0
-        // speedMultiplier: 0.25 (rápido) -> rate 4.0 (lo limitamos a 2.5 para que sea comprensible)
-        let rateValue = 1.0 / speedMultiplier;
-        if (rateValue > 2.5) rateValue = 2.5;
-        
-        utter.rate = rateValue;
-        
-        window.speechSynthesis.cancel();
-        window.speechSynthesis.speak(utter);
-    } else {
-        console.warn("El navegador no soporta la API SpeechSynthesis.");
+// --- Selección de la mejor voz en español ---
+let preferredSpanishVoice = null;
+
+function pickBestSpanishVoice() {
+    if (!('speechSynthesis' in window)) return null;
+    const voices = window.speechSynthesis.getVoices();
+    if (!voices || voices.length === 0) return null;
+
+    const esVoices = voices.filter((v) => v.lang && v.lang.toLowerCase().startsWith('es'));
+    if (esVoices.length === 0) return null;
+
+    const langPriority = ['es-ar', 'es-mx', 'es-419', 'es-us', 'es-es'];
+    const score = (voice) => {
+        const lang = voice.lang.toLowerCase();
+        const name = (voice.name || '').toLowerCase();
+        let pts = 0;
+        const idx = langPriority.indexOf(lang);
+        if (idx !== -1) pts += (langPriority.length - idx) * 10;
+        if (/natural|neural|google|microsoft|sabina|dalia|elena|helena|paloma|monica|paulina/i.test(name)) pts += 25;
+        if (voice.localService) pts += 5;
+        return pts;
+    };
+
+    preferredSpanishVoice = [...esVoices].sort((a, b) => score(b) - score(a))[0];
+    return preferredSpanishVoice;
+}
+
+if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    pickBestSpanishVoice();
+    if ('onvoiceschanged' in window.speechSynthesis) {
+        window.speechSynthesis.addEventListener('voiceschanged', pickBestSpanishVoice);
     }
 }
 
 /**
- * Lee una motivación aleatoria según el tipo de audiencia.
- * @param {'kid'|'adult'} type - Tipo de audiencia ('kid' o 'adult').
+ * Lee un texto en voz alta usando Web Speech API.
+ * @param {string} texto
+ * @param {object} [callbacks]
+ * @param {function} [callbacks.onEnd]
  */
+export function leerEnVoz(texto, { onEnd } = {}) {
+    if (!('speechSynthesis' in window)) {
+        if (typeof onEnd === 'function') onEnd();
+        return;
+    }
+
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(texto);
+    const voice = preferredSpanishVoice || pickBestSpanishVoice();
+    if (voice) {
+        utter.voice = voice;
+        utter.lang = voice.lang;
+    } else {
+        utter.lang = 'es-ES';
+    }
+
+    // speedMultiplier: 2.0 -> 0.72, 1.0 -> 1.0, 0.35 -> 1.8 (acotado para mantener claridad)
+    let rateValue = speedMultiplier > 1 ? 0.75 : (speedMultiplier < 1 ? 1.45 : 1.0);
+    utter.rate = rateValue;
+
+    const cleanup = () => {
+        if (typeof onEnd === 'function') onEnd();
+    };
+    utter.onend = cleanup;
+    utter.onerror = cleanup;
+
+    window.speechSynthesis.speak(utter);
+}
+
+/**
+ * Detiene cualquier locución en curso.
+ */
+export function stopSpeaking() {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+    }
+    if (currentlySpeakingItem) {
+        currentlySpeakingItem.classList.remove('speaking');
+        currentlySpeakingItem = null;
+    }
+}
+
 export function readRandomMotivation(type) {
     const phrases = type === 'kid' ? kidMotivations : adultMotivations;
     leerEnVoz(getRandomPhrase(phrases));
 }
 
-// Exportar los nombres de columna para posibles usos externos o consistencia
-export const columnNames = {
-    decimal: ["décimos", "centésimos", "milésimos", "diezmilésimos"],
-    integer: ["unidades", "decenas", "centenas", "unidades de mil", "decenas de mil"]
-};
+export function speakPraise() {
+    leerEnVoz(getRandomPhrase(['¡Correcto!', '¡Muy bien!', '¡Excelente!', '¡Genial!']));
+}
 
-// --- Estado del lector de voz ---
+export function speakRetry() {
+    leerEnVoz(getRandomPhrase(['Casi, intenta otra vez.', 'Revisá esta columna e intenta de nuevo.']));
+}
+
+// --- Estado del lector de procedimiento ---
 let currentProcedureClickHandler = null;
 let currentlySpeakingItem = null;
 
 /**
- * Configura el tutor de voz para leer los pasos del procedimiento al hacer clic.
- * @param {Array<object>} procedureSteps - Los pasos del procedimiento actuales.
- * @param {object} currentCalculationData - Los datos del cálculo actual.
- * @param {boolean} hasExplainedPaddingZero - Bandera para controlar la explicación de ceros de relleno.
- * @param {function(boolean): void} setHasExplainedPaddingZero - Setter para la bandera hasExplainedPaddingZero.
- * @param {function(number, number): string} getColumnaName - Función para obtener el nombre de la columna.
+ * Configura el lector de voz interactivo sobre la lista de procedimiento.
+ * @param {Array<object>} procedureSteps
+ * @param {object} currentCalculationData
+ * @param {boolean} hasExplainedPaddingZero
+ * @param {function(boolean): void} setHasExplainedPaddingZero
+ * @param {function(number): void} [onHighlightStep]
+ * @param {function(): void} [onClearHighlight]
  */
-export function setupVoiceReader(procedureSteps, currentCalculationData, hasExplainedPaddingZero, setHasExplainedPaddingZero, getColumnaName) {
+export function setupVoiceReader(
+    procedureSteps,
+    currentCalculationData,
+    hasExplainedPaddingZero,
+    setHasExplainedPaddingZero,
+    onHighlightStep,
+    onClearHighlight
+) {
     if (!Elements.procedureList) return;
-    
-    // Eliminar los manejadores de eventos anteriores para evitar duplicados
+
     if (currentProcedureClickHandler) {
         Elements.procedureList.removeEventListener('click', currentProcedureClickHandler);
         Elements.procedureList.removeEventListener('keydown', currentProcedureClickHandler);
     }
 
-    // Definir el nuevo manejador de eventos
-    currentProcedureClickHandler = (event) => { // Reutilizamos la variable para poder limpiarla después
-        // Solo reaccionar a click, o a las teclas Enter/Espacio
-        if (event.type !== 'click' && (event.key !== 'Enter' && event.key !== ' ')) {
-            return;
-        }
+    currentProcedureClickHandler = (event) => {
+        if (event.type !== 'click' && event.key !== 'Enter' && event.key !== ' ') return;
 
         const listItem = event.target.closest('li[role="button"]');
         if (!listItem) return;
 
-        // Prevenir el scroll de la página al presionar Espacio y que se active dos veces
-        if (event.type === 'keydown') {
-            event.preventDefault();
-        }
+        if (event.type === 'keydown') event.preventDefault();
 
-        // Si se hace clic en el mismo elemento que se está reproduciendo, detener la voz.
-        if (window.speechSynthesis.speaking && currentlySpeakingItem === listItem) {
-            window.speechSynthesis.cancel();
-            currentlySpeakingItem = null;
+        if (window.speechSynthesis && window.speechSynthesis.speaking && currentlySpeakingItem === listItem) {
+            stopSpeaking();
+            if (typeof onClearHighlight === 'function') onClearHighlight();
             return;
         }
-        
-        const textToReadFromDOM = listItem.querySelector('.procedure-text')?.textContent || listItem.textContent;
+
+        if (currentlySpeakingItem) {
+            currentlySpeakingItem.classList.remove('speaking');
+            currentlySpeakingItem = null;
+        }
 
         const stepIndex = parseInt(listItem.dataset.stepIndex, 10);
-        const stepData = procedureSteps.find(s => s.stepIndex === stepIndex); // Buscar por stepIndex real
-        if (!stepData) {
-            leerEnVoz(textToReadFromDOM);
-            return;
-        }
+        const stepData = procedureSteps.find((s) => s.stepIndex === stepIndex);
+        if (!stepData) return;
 
-        const { decimalPosition, isPaddingZeroMatrix } = currentCalculationData || {};
-        const isDecimalColumn = decimalPosition > 0 && stepIndex < decimalPosition;
-        const numDigits = currentCalculationData.paddedNumbers[0].length;
-        // El digitIndexInString es el índice del dígito dentro del string de número alineado,
-        // leído de izquierda a derecha.
-        // El stepIndex va de 0 (derecha) a numDigits-1 (izquierda).
-        const digitIndexInString = numDigits - 1 - stepIndex;
+        const description = buildStepSpeech(
+            stepData,
+            currentCalculationData,
+            hasExplainedPaddingZero,
+            setHasExplainedPaddingZero
+        );
 
-        let columnName = "";
-        if (isDecimalColumn) {
-            const decimalLabelIndex = decimalPosition - 1 - stepIndex; // Índice para el array de labels
-            columnName = columnNames.decimal[decimalLabelIndex] || `la columna decimal número ${decimalLabelIndex + 1}`;
-        } else {
-            const integerLabelIndex = stepIndex - decimalPosition; // Índice para el array de labels
-            columnName = columnNames.integer[integerLabelIndex] || `la columna de enteros número ${integerLabelIndex + 1}`;
-        }
+        currentlySpeakingItem = listItem;
+        listItem.classList.add('speaking');
+        if (typeof onHighlightStep === 'function') onHighlightStep(stepData.stepIndex);
 
-        let descripcion = "";
-
-        if (stepData.isFinalCarry) {
-            descripcion += `¡Atención, este es el último paso! Como ya no hay más columnas, ese ${numeroALetras(stepData.carryIn)} que nos llevábamos baja directamente para ser el primer número de nuestra respuesta final. `;
-            descripcion += getRandomPhrase(finalResultPhrases);
-        } else {
-            descripcion += `Vamos con la columna de las ${columnName}. `;
-
-            let nonZeroDigits = [];
-            let zeroCount = 0;
-            let containsPaddingZeroInColumn = false; // Bandera para esta columna específica
-
-            stepData.digits.forEach((digit, rowIndex) => {
-                if (digit === 0) {
-                    zeroCount++;
-                    // Verifica si el cero actual es un cero de relleno
-                    const isPadding = isPaddingZeroMatrix && isPaddingZeroMatrix[rowIndex] && isPaddingZeroMatrix[rowIndex][digitIndexInString];
-                    if (isPadding) {
-                        containsPaddingZeroInColumn = true;
-                    }
-                } else {
-                    nonZeroDigits.push(digit);
+        leerEnVoz(description, {
+            onEnd: () => {
+                if (currentlySpeakingItem === listItem) {
+                    listItem.classList.remove('speaking');
+                    currentlySpeakingItem = null;
                 }
-            });
-
-            if (nonZeroDigits.length === 0 && stepData.carryIn === 0 && zeroCount > 0) {
-                descripcion += `Aquí solo hay ceros, así que el resultado es cero. ¡Sencillo! `;
-            } else {
-                if (nonZeroDigits.length > 0) {
-                    const nonZeroWords = nonZeroDigits.map(d => numeroALetras(d));
-                    descripcion += `Sumamos ${nonZeroWords.join(' más ')}. `;
-                }
-
-                if (zeroCount > 0) {
-                    descripcion += (zeroCount === 1) ? "Vemos que también hay un cero. " : `Vemos que también hay ${numeroALetras(zeroCount)} ceros. `;
-                    descripcion += "Recuerda que, aunque están ahí, no suman valor a la columna. ";
-                }
-
-                if (containsPaddingZeroInColumn && !hasExplainedPaddingZero) {
-                    descripcion += `Uno de esos ceros lo pusimos nosotros para alinear los números. ¡Es una pequeña ayuda! `;
-                    setHasExplainedPaddingZero(true); // Actualizar la bandera global
-                }
-
-                if (stepData.carryIn > 0) {
-                    descripcion += `Y no olvidemos el ${numeroALetras(stepData.carryIn)} que nos estábamos llevando. `;
-                }
-
-                descripcion += `En total, la columna suma ${numeroALetras(stepData.sum)}. `;
-                descripcion += `Por lo tanto, debajo de la línea escribimos el ${numeroALetras(stepData.resultDigit)}. `;
+                if (typeof onClearHighlight === 'function') onClearHighlight();
             }
-
-            // Lógica para las columnas intermedias
-            if (stepData.carryOut > 0) {
-                // Calcular el nombre de la siguiente columna
-                let nextColumnName = "";
-                const nextStepIndex = stepIndex + 1; // El siguiente paso en el flujo de la derecha a izquierda
-
-                if (nextStepIndex < decimalPosition) { // Sigue siendo decimal
-                    const nextDecimalLabelIndex = decimalPosition - 1 - nextStepIndex;
-                    nextColumnName = columnNames.decimal[nextDecimalLabelIndex] || `decimal ${nextDecimalLabelIndex + 1}`;
-                } else { // Pasa a entero o sigue en entero
-                    const nextIntegerLabelIndex = nextStepIndex - decimalPosition;
-                    nextColumnName = columnNames.integer[nextIntegerLabelIndex] || `entera ${nextIntegerLabelIndex + 1}`;
-                }
-
-                descripcion += `${getRandomPhrase(columnCompletePhrases)} Como el resultado fue mayor que nueve, nos llevamos ${numeroALetras(stepData.carryOut)} para la columna de las ${nextColumnName}. `;
-            } else if (!(nonZeroDigits.length === 0 && stepData.carryIn === 0 && zeroCount > 0)) {
-                // Solo si realmente hubo algo que sumar y no hubo llevada
-                descripcion += `${getRandomPhrase(noCarryPhrases)} `;
-            }
-
-            if (isDecimalColumn && stepIndex === decimalPosition - 1) {
-                descripcion += `¡Momento clave! Como terminamos con los decimales, ahora ponemos la coma. ¡Y seguimos con los números enteros! `;
-            }
-        }
-
-        currentlySpeakingItem = listItem; // Marcar este elemento como el que se está reproduciendo
-        leerEnVoz(descripcion.replace(/ +/g, ' ').trim());
+        });
     };
 
-    // Añadir el nuevo manejador de eventos
     Elements.procedureList.addEventListener('click', currentProcedureClickHandler);
     Elements.procedureList.addEventListener('keydown', currentProcedureClickHandler);
+}
+
+function buildStepSpeech(stepData, calcData, hasExplainedPaddingZero, setHasExplainedPaddingZero) {
+    const { decimalPosition = 0, isPaddingZeroMatrix, operation = 'add', paddedNumbers } = calcData || {};
+    const stepIndex = stepData.stepIndex;
+    const isDecimalColumn = decimalPosition > 0 && stepIndex < decimalPosition;
+    const numDigits = paddedNumbers[0].length;
+    const digitIndexInString = numDigits - 1 - stepIndex;
+    const columnName = getPlaceValueLabel(stepIndex, decimalPosition, false);
+
+    let desc = '';
+
+    if (operation === 'sub') {
+        desc += `Columna de las ${columnName}. `;
+        if (stepData.borrowed) {
+            desc += `Como ${numeroALetras(stepData.originalTopDigit)} es menor que ${numeroALetras(stepData.bottomDigit)}, pedimos una decena prestada a la columna de al lado. `;
+            desc += `Ahora tenemos ${numeroALetras(stepData.topDigit)} menos ${numeroALetras(stepData.bottomDigit)}, que es igual a ${numeroALetras(stepData.resultDigit)}. `;
+        } else {
+            desc += `Restamos ${numeroALetras(stepData.topDigit)} menos ${numeroALetras(stepData.bottomDigit)}, que da ${numeroALetras(stepData.resultDigit)}. `;
+        }
+        if (isDecimalColumn && stepIndex === decimalPosition - 1) {
+            desc += '¡Momento clave! Como terminamos los decimales, ahora bajamos la coma. ';
+        }
+        return desc.trim();
+    }
+
+    // Suma
+    if (stepData.isFinalCarry) {
+        desc += `¡Último paso! Como ya no quedan columnas, el ${numeroALetras(stepData.carryIn)} que nos llevábamos baja directamente al resultado. `;
+        desc += getRandomPhrase(finalResultPhrases);
+        return desc.trim();
+    }
+
+    desc += `Vamos con la columna de las ${columnName}. `;
+    const nonZeroDigits = [];
+    let zeroCount = 0;
+    let containsPaddingZeroInColumn = false;
+
+    stepData.digits.forEach((digit, rowIndex) => {
+        if (digit === 0) {
+            zeroCount++;
+            if (isPaddingZeroMatrix?.[rowIndex]?.[digitIndexInString]) {
+                containsPaddingZeroInColumn = true;
+            }
+        } else {
+            nonZeroDigits.push(digit);
+        }
+    });
+
+    if (nonZeroDigits.length === 0 && stepData.carryIn === 0 && zeroCount > 0) {
+        desc += 'Aquí solo hay ceros, así que el resultado es cero. ¡Sencillo! ';
+    } else {
+        if (nonZeroDigits.length > 0) {
+            desc += `Sumamos ${nonZeroDigits.map(numeroALetras).join(' más ')}. `;
+        }
+        if (zeroCount > 0) {
+            desc += zeroCount === 1
+                ? 'También hay un cero, que no cambia el valor. '
+                : `También hay ${numeroALetras(zeroCount)} ceros, que no cambian el valor. `;
+        }
+        if (containsPaddingZeroInColumn && !hasExplainedPaddingZero) {
+            desc += 'Uno de esos ceros lo pusimos para alinear los números. ';
+            setHasExplainedPaddingZero(true);
+        }
+        if (stepData.carryIn > 0) {
+            desc += `Y sumamos el ${numeroALetras(stepData.carryIn)} que nos llevábamos. `;
+        }
+        desc += `En total da ${numeroALetras(stepData.sum)}. Escribimos el ${numeroALetras(stepData.resultDigit)}. `;
+    }
+
+    if (stepData.carryOut > 0) {
+        const nextColumnName = getPlaceValueLabel(stepIndex + 1, decimalPosition, false);
+        desc += `${getRandomPhrase(columnCompletePhrases)} Nos llevamos ${numeroALetras(stepData.carryOut)} a las ${nextColumnName}. `;
+    } else if (!(nonZeroDigits.length === 0 && stepData.carryIn === 0 && zeroCount > 0)) {
+        desc += `${getRandomPhrase(noCarryPhrases)} `;
+    }
+
+    if (isDecimalColumn && stepIndex === decimalPosition - 1) {
+        desc += '¡Momento clave! Como terminamos los decimales, ahora ponemos la coma. ';
+    }
+
+    return desc.replace(/ +/g, ' ').trim();
 }

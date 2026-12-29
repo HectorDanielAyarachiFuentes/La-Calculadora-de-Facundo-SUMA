@@ -8,36 +8,42 @@ import { THEME_STORAGE_KEY } from './utils.js';
  */
 export function toggleTheme() {
     const isDarkMode = document.body.classList.toggle('dark-mode');
-    localStorage.setItem(THEME_STORAGE_KEY, isDarkMode ? 'dark' : 'light');
+    try {
+        localStorage.setItem(THEME_STORAGE_KEY, isDarkMode ? 'dark' : 'light');
+    } catch {
+        // Ignorar si localStorage no está disponible
+    }
     updateThemeButton(isDarkMode);
 }
 
 /**
- * Actualiza el icono del botón de alternancia de tema.
- * @param {boolean} isDarkMode - `true` si el tema es oscuro, `false` si es claro.
+ * Actualiza el icono del botón de tema y la metaetiqueta theme-color.
+ * @param {boolean} isDarkMode
  */
 export function updateThemeButton(isDarkMode) {
-    Elements.themeToggleBtn.innerHTML = isDarkMode ? '☀️' : '🌙';
-    Elements.themeToggleBtn.setAttribute('aria-label', isDarkMode ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro');
+    if (Elements.themeToggleBtn) {
+        Elements.themeToggleBtn.textContent = isDarkMode ? '☀️' : '🌙';
+        Elements.themeToggleBtn.setAttribute('aria-label', isDarkMode ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro');
+    }
+    const metaTheme = document.getElementById('theme-color-meta');
+    if (metaTheme) {
+        metaTheme.setAttribute('content', isDarkMode ? '#1A1D27' : '#6e48aa');
+    }
 }
 
 /**
  * Aplica el tema inicial al cargar la página.
- * Intenta cargar el tema guardado en localStorage o detecta la preferencia del sistema.
  */
 export function applyInitialTheme() {
-    const savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
+    let savedTheme = null;
+    try {
+        savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
+    } catch {
+        savedTheme = null;
+    }
     const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-    let isDarkMode = false;
+    const isDarkMode = savedTheme ? savedTheme === 'dark' : prefersDark;
 
-    if (savedTheme) {
-        isDarkMode = savedTheme === 'dark';
-    } else {
-        isDarkMode = prefersDark;
-    }
-
-    if (isDarkMode) {
-        document.body.classList.add('dark-mode');
-    }
+    document.body.classList.toggle('dark-mode', isDarkMode);
     updateThemeButton(isDarkMode);
 }

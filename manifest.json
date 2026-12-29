@@ -1,0 +1,19 @@
+{
+  "name": "La Calculadora de Facundo +",
+  "short_name": "Facundo +",
+  "description": "Herramienta educativa visual e interactiva para aprender a sumar y restar paso a paso con apoyo de voz.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f5f7fa",
+  "theme_color": "#6e48aa",
+  "lang": "es",
+  "icons": [
+    {
+      "src": "calculadorafavicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

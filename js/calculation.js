@@ -1,519 +1,1317 @@
 // js/calculation.js
 
-import { Elements, setUIMode, UIState } from './ui.js';
-import { setExplanation, createSvgElement, sleep, SVG_WIDTH, COLUMN_WIDTH, END_X, Y_LABELS, Y_CARRY, Y_START, ROW_HEIGHT } from './utils.js';
-import { addCalculationToHistory, getCalculationHistory } from './history.js';
-import { setupVoiceReader, leerEnVoz } from './voiceAssistant.js';
+import {
+    Elements,
+    setUIMode,
+    setPauseButtonState,
+    UIState,
+    addPracticeReward,
+    resetPracticeStreak
+} from './ui.js';
+import {
+    setExplanation,
+    createSvgElement,
+    sleep,
+    getSvgMetrics,
+    getPlaceValueLabel,
+    formatDecimal,
+    sumDigits,
+    reduceToSingleDigit,
+    Y_LABELS,
+    Y_CARRY,
+    Y_START,
+    ROW_HEIGHT
+} from './utils.js';
+import { addCalculationToHistory } from './history.js';
+import { setupVoiceReader, leerEnVoz, speakPraise, speakRetry, stopSpeaking } from './voiceAssistant.js';
 import { launchConfetti } from './confetti.js';
 
-// --- ESTADO GLOBAL DE CÁLCULO DENTRO DEL MÓDULO ---
+// Paleta lúdica para arcos de comprobación (inspirada en cuaderno escolar)
+const VERIFY_ROW_COLORS = ['#8b5cf6', '#ec4899', '#0ea5e9', '#f59e0b', '#14b8a6'];
+const VERIFY_RESULT_COLOR = '#16a34a';
+
+// --- ESTADO GLOBAL DEL MÓDULO ---
 export let currentCalculationData = null;
 export let procedureSteps = [];
-export let hasExplainedPaddingZero = false; // Para el tutor de voz
-let currentCalculationId = 0; // Token para abortar cálculos huérfanos
+export let hasExplainedPaddingZero = false;
+
+let currentCalculationId = 0;
+let isPaused = false;
+let pauseResolvers = [];
+let activeStepCursor = -1;
+let currentMetrics = null;
+let isShowingResult = false;
 
 /**
- * Resetea el estado de cálculo a sus valores iniciales.
+ * Resetea todo el estado de cálculo y cancela animaciones activas.
  */
 export function resetCalculationState() {
+    currentCalculationId++;
+    isPaused = false;
+    isShowingResult = false;
+    flushPauseResolvers();
     currentCalculationData = null;
     procedureSteps = [];
     hasExplainedPaddingZero = false;
-    currentCalculationId++; // Aborta cualquier cálculo previo en curso
-    Elements.svg.innerHTML = ''; // Limpiar SVG al resetear
-    Elements.procedureList.innerHTML = ''; // Limpiar lista de procedimientos
-    Elements.procedureSection.classList.add('hidden'); // Ocultar sección de procedimiento
+    activeStepCursor = -1;
+    currentMetrics = null;
+    stopSpeaking();
+    if (Elements.svg) Elements.svg.innerHTML = '';
+    if (Elements.procedureList) {
+        Elements.procedureList.innerHTML = '<li class="panel-empty">Aquí verás cada paso.</li>';
+    }
+    if (Elements.verificationBanner) {
+        Elements.verificationBanner.classList.add('hidden');
+        Elements.verificationBanner.textContent = '';
+    }
+}
+
+function flushPauseResolvers() {
+    while (pauseResolvers.length > 0) {
+        pauseResolvers.shift()();
+    }
+}
+
+async function waitWhilePaused(myCalcId) {
+    while (isPaused && currentCalculationId === myCalcId) {
+        await new Promise((resolve) => pauseResolvers.push(resolve));
+    }
+}
+
+async function controlledSleep(ms, myCalcId) {
+    const slice = 100;
+    let remaining = ms;
+    while (remaining > 0) {
+        if (currentCalculationId !== myCalcId) return false;
+        await waitWhilePaused(myCalcId);
+        if (currentCalculationId !== myCalcId) return false;
+        const step = Math.min(slice, remaining);
+        await sleep(step);
+        remaining -= step;
+    }
+    return currentCalculationId === myCalcId;
+}
+
+export function togglePause() {
+    if (!currentCalculationData) return;
+    isPaused = !isPaused;
+    setPauseButtonState(isPaused);
+    if (!isPaused) {
+        flushPauseResolvers();
+    } else {
+        setExplanation('Animación en pausa. Pulsa Reanudar o usa Anterior / Siguiente.');
+    }
+}
+
+function getCurrentMetrics(calcData, prelimSteps) {
+    const hasExtraCol = calcData.operation === 'add' && prelimSteps.some((s) => s.isFinalCarry);
+    const showRight = UIState.showLabels || (isShowingResult && UIState.showVerification);
+    const showLeft = UIState.showLabels;
+    return getSvgMetrics(calcData.paddedNumbers[0].length, calcData.paddedNumbers.length, hasExtraCol, {
+        showLeftAnnotations: showLeft,
+        showRightAnnotations: showRight
+    });
 }
 
 /**
- * Inicia el proceso de cálculo, ya sea una nueva suma o una repetición.
- * @param {Array<string>} numbersToSum - Los números originales a sumar.
- * @param {object} [replayData=null] - Datos de cálculo previos para repetición.
- * @returns {Promise<void>}
+ * Redibuja la pizarra cuando el usuario activa/desactiva Etiquetas o Comprobación.
  */
-export async function startCalculation(numbersToSum, replayData = null) {
-    currentCalculationId++; 
+export function refreshBoardVisuals() {
+    if (!currentCalculationData || !isShowingResult) return;
+    const prelimSteps = computeSteps(currentCalculationData, null);
+    currentMetrics = getCurrentMetrics(currentCalculationData, prelimSteps);
+    procedureSteps = computeSteps(currentCalculationData, currentMetrics);
+
+    const limit = activeStepCursor >= 0 ? activeStepCursor : procedureSteps.length - 1;
+    const showHighlight = limit < procedureSteps.length - 1;
+    renderSnapshotUpToStep(limit, showHighlight);
+    renderVerificationBanner();
+    setupVoiceReaderForCurrentCalculation();
+    setupProcedureHover();
+}
+
+/**
+ * Construye la estructura alineada de operandos para suma o resta.
+ */
+export function buildCalculationData(numbers, operation = 'add') {
+    let orderedNumbers = [...numbers];
+    let swapped = false;
+
+    if (operation === 'sub' && orderedNumbers.length === 2) {
+        if (compareDecimalStrings(orderedNumbers[0], orderedNumbers[1]) < 0) {
+            orderedNumbers = [orderedNumbers[1], orderedNumbers[0]];
+            swapped = true;
+        }
+    }
+
+    let maxIntLength = 0;
+    let maxFracLength = 0;
+    orderedNumbers.forEach((num) => {
+        const parts = num.split('.');
+        const intPart = parts[0] || '0';
+        const fracPart = parts[1] || '';
+        if (intPart.length > maxIntLength) maxIntLength = intPart.length;
+        if (fracPart.length > maxFracLength) maxFracLength = fracPart.length;
+    });
+
+    const paddedNumbers = [];
+    const isPaddingZeroMatrix = [];
+
+    orderedNumbers.forEach((num) => {
+        const parts = num.split('.');
+        const intPart = parts[0] || '0';
+        const fracPart = parts[1] || '';
+
+        const paddedInt = intPart.padStart(maxIntLength, '0');
+        const paddedFrac = fracPart.padEnd(maxFracLength, '0');
+        paddedNumbers.push(paddedInt + paddedFrac);
+
+        const rowPadding = new Array(maxIntLength + maxFracLength).fill(false);
+        for (let k = 0; k < maxIntLength - intPart.length; k++) rowPadding[k] = true;
+        for (let k = 0; k < maxFracLength - fracPart.length; k++) {
+            rowPadding[maxIntLength + fracPart.length + k] = true;
+        }
+        isPaddingZeroMatrix.push(rowPadding);
+    });
+
+    return {
+        operation,
+        paddedNumbers,
+        decimalPosition: maxFracLength,
+        originalNumbers: orderedNumbers,
+        isPaddingZeroMatrix,
+        swapped
+    };
+}
+
+function compareDecimalStrings(a, b) {
+    const [aInt = '0', aFrac = ''] = a.split('.');
+    const [bInt = '0', bFrac = ''] = b.split('.');
+    const maxI = Math.max(aInt.length, bInt.length);
+    const maxF = Math.max(aFrac.length, bFrac.length);
+    const normA = aInt.padStart(maxI, '0') + aFrac.padEnd(maxF, '0');
+    const normB = bInt.padStart(maxI, '0') + bFrac.padEnd(maxF, '0');
+    const bigA = BigInt(normA);
+    const bigB = BigInt(normB);
+    return bigA < bigB ? -1 : bigA > bigB ? 1 : 0;
+}
+
+/**
+ * Calcula los pasos columna por columna de forma pura.
+ */
+export function computeSteps(calcData, metrics) {
+    const { paddedNumbers, operation = 'add' } = calcData;
+    const numDigits = paddedNumbers[0].length;
+    const steps = [];
+
+    if (operation === 'sub') {
+        const workingTop = paddedNumbers[0].split('').map((d) => parseInt(d, 10));
+        const bottomArr = paddedNumbers[1].split('').map((d) => parseInt(d, 10));
+
+        for (let i = 0; i < numDigits; i++) {
+            const digitIndex = numDigits - 1 - i;
+            const originalTopDigit = workingTop[digitIndex];
+            const bottomDigit = bottomArr[digitIndex];
+            const borrowEvents = [];
+            let borrowed = false;
+
+            if (workingTop[digitIndex] < bottomDigit) {
+                borrowed = true;
+                let donorIdx = digitIndex - 1;
+                while (donorIdx >= 0 && workingTop[donorIdx] === 0) donorIdx--;
+                if (donorIdx >= 0) {
+                    workingTop[donorIdx] -= 1;
+                    borrowEvents.push({ digitIndex: donorIdx, newValue: workingTop[donorIdx], isDonor: true });
+                    for (let m = donorIdx + 1; m < digitIndex; m++) {
+                        workingTop[m] = 9;
+                        borrowEvents.push({ digitIndex: m, newValue: 9, isIntermediate: true });
+                    }
+                    workingTop[digitIndex] += 10;
+                    borrowEvents.push({ digitIndex, newValue: workingTop[digitIndex], isTarget: true });
+                }
+            }
+
+            const topDigit = workingTop[digitIndex];
+            const resultDigit = topDigit - bottomDigit;
+            const x = metrics ? metrics.endX - i * metrics.columnWidth : 0;
+
+            steps.push({
+                stepIndex: i,
+                digitIndex,
+                originalTopDigit,
+                topDigit,
+                bottomDigit,
+                resultDigit,
+                borrowed,
+                borrowEvents,
+                x
+            });
+        }
+        return steps;
+    }
+
+    // Suma
+    let carry = 0;
+    for (let i = 0; i < numDigits; i++) {
+        const digitIndex = numDigits - 1 - i;
+        let columnSum = carry;
+        const digits = [];
+        paddedNumbers.forEach((numStr) => {
+            const d = parseInt(numStr[digitIndex], 10);
+            columnSum += d;
+            digits.push(d);
+        });
+        const resultDigit = columnSum % 10;
+        const carryOut = Math.floor(columnSum / 10);
+        const x = metrics ? metrics.endX - i * metrics.columnWidth : 0;
+
+        steps.push({
+            digits,
+            carryIn: carry,
+            sum: columnSum,
+            resultDigit,
+            carryOut,
+            x,
+            stepIndex: i
+        });
+        carry = carryOut;
+    }
+
+    if (carry > 0) {
+        const x = metrics ? metrics.endX - numDigits * metrics.columnWidth : 0;
+        steps.push({
+            digits: [],
+            carryIn: carry,
+            sum: carry,
+            resultDigit: carry,
+            carryOut: 0,
+            x,
+            isFinalCarry: true,
+            stepIndex: numDigits
+        });
+    }
+
+    return steps;
+}
+
+/**
+ * Calcula los datos de comprobación (suma de cifras / prueba del 9, o inversa en resta).
+ */
+export function computeVerificationData(calcData) {
+    if (!calcData || !calcData.resultString) return null;
+    if (calcData.operation === 'sub') {
+        const [minuendo, sustraendo] = calcData.originalNumbers;
+        return {
+            type: 'sub',
+            minuendo,
+            sustraendo,
+            diferencia: calcData.resultString,
+            ok: true
+        };
+    }
+
+    const rowSums = calcData.originalNumbers.map((num) => sumDigits(num));
+    const totalOfRowSums = rowSums.reduce((a, b) => a + b, 0);
+    const resultRowSum = sumDigits(calcData.resultString);
+    const leftReduced = reduceToSingleDigit(totalOfRowSums);
+    const rightReduced = reduceToSingleDigit(resultRowSum);
+
+    return {
+        type: 'add',
+        rowSums,
+        totalOfRowSums,
+        resultRowSum,
+        leftReduced,
+        rightReduced,
+        ok: leftReduced.value === rightReduced.value
+    };
+}
+
+/**
+ * Inicia una nueva operación o repite una existente.
+ */
+export async function startCalculation(numbers, replayData = null) {
+    currentCalculationId++;
     const myCalcId = currentCalculationId;
+    isPaused = false;
+    isShowingResult = false;
+    flushPauseResolvers();
+    stopSpeaking();
+    setPauseButtonState(false);
 
     setUIMode('calculating');
-    Elements.procedureSection.classList.add('hidden');
-    Elements.procedureList.innerHTML = '';
+    if (Elements.procedureList) {
+        Elements.procedureList.innerHTML = '<li class="panel-empty">Resolviendo columna por columna...</li>';
+    }
     hasExplainedPaddingZero = false;
+
     let calculationData;
-
     if (replayData) {
-        calculationData = replayData;
+        calculationData = { ...replayData, operation: replayData.operation === 'sub' ? 'sub' : 'add' };
     } else {
-        let maxIntLength = 0;
-        let maxFracLength = 0;
-        numbersToSum.forEach(num => {
-            const parts = num.split('.');
-            const intPart = parts[0] || '0';
-            const fracPart = parts[1] || '';
-            if (intPart.length > maxIntLength) maxIntLength = intPart.length;
-            if (fracPart.length > maxFracLength) maxFracLength = fracPart.length;
-        });
-
-        const paddedNumbers = [];
-        const isPaddingZeroMatrix = [];
-
-        numbersToSum.forEach(num => {
-            const parts = num.split('.');
-            const intPart = parts[0] || '0';
-            const fracPart = parts[1] || '';
-
-            const paddedInt = intPart.padStart(maxIntLength, '0');
-            const paddedFrac = fracPart.padEnd(maxFracLength, '0');
-            paddedNumbers.push(paddedInt + paddedFrac);
-
-            // Determinar ceros de relleno para la matriz
-            const rowPadding = new Array(maxIntLength + maxFracLength).fill(false);
-            
-            // Ceros de relleno en la parte entera (izquierda)
-            for(let k = 0; k < maxIntLength - intPart.length; k++) {
-                rowPadding[k] = true;
-            }
-            // Ceros de relleno en la parte fraccionaria (derecha)
-            for(let k = 0; k < maxFracLength - fracPart.length; k++) {
-                rowPadding[maxIntLength + fracPart.length + k] = true;
-            }
-            isPaddingZeroMatrix.push(rowPadding);
-        });
-
-        calculationData = {
-            paddedNumbers,
-            decimalPosition: maxFracLength,
-            originalNumbers: [...numbersToSum],
-            isPaddingZeroMatrix
-        };
+        calculationData = buildCalculationData(numbers, UIState.operation);
         addCalculationToHistory(calculationData);
     }
 
     currentCalculationData = calculationData;
-    const { paddedNumbers, decimalPosition } = currentCalculationData;
-    await animateMultiSum(paddedNumbers, decimalPosition, myCalcId);
+    const { paddedNumbers, decimalPosition, operation } = currentCalculationData;
+    const prelimSteps = computeSteps(currentCalculationData, null);
+    currentMetrics = getCurrentMetrics(currentCalculationData, prelimSteps);
+    procedureSteps = computeSteps(currentCalculationData, currentMetrics);
 
-    if (currentCalculationId === myCalcId) {
-        setUIMode('result');
-        renderProcedure();
-        setupVoiceReaderForCurrentCalculation();
-        setupProcedureHover();
+    if (calculationData.swapped && !replayData) {
+        setExplanation(`Acomodamos los números para restar: ${formatDecimal(calculationData.originalNumbers[0])} − ${formatDecimal(calculationData.originalNumbers[1])}.`);
+        await controlledSleep(1300, myCalcId);
+        if (currentCalculationId !== myCalcId) return;
+    }
+
+    Elements.svg.setAttribute('viewBox', `0 0 ${currentMetrics.width} ${currentMetrics.height}`);
+    Elements.svg.innerHTML = '';
+    setupBaseSVG(paddedNumbers, decimalPosition, operation, calculationData.isPaddingZeroMatrix, currentMetrics, {
+        showVerification: false
+    });
+
+    if (operation === 'sub') {
+        await animateSubtraction(myCalcId);
+    } else {
+        await animateAddition(myCalcId);
+    }
+
+    if (currentCalculationId !== myCalcId) return;
+
+    finalizeCalculationView();
+}
+
+function finalizeCalculationView() {
+    isPaused = false;
+    isShowingResult = true;
+    flushPauseResolvers();
+    setPauseButtonState(false);
+    setUIMode('result');
+    activeStepCursor = procedureSteps.length - 1;
+    renderProcedure();
+    setupVoiceReaderForCurrentCalculation();
+    setupProcedureHover();
+    updateStepButtonsUI();
+    updateStepBadge(null);
+
+    if (UIState.showVerification) {
+        refreshBoardVisuals();
+    } else {
+        renderVerificationBanner();
     }
 }
 
 /**
- * Anima la suma multi-línea paso a paso.
- * @param {Array<string>} paddedNumbers - Los números ya alineados con ceros.
- * @param {number} decimalPos - La posición del punto decimal.
- * @returns {Promise<void>}
+ * Muestra un resultado completo desde el historial sin animación.
  */
-async function animateMultiSum(paddedNumbers, decimalPos, myCalcId) {
-    procedureSteps = [];
-    const numDigits = paddedNumbers[0].length;
-    const requiredHeight = Y_START + (paddedNumbers.length + 2) * ROW_HEIGHT;
-    Elements.svg.setAttribute('viewBox', `0 0 ${SVG_WIDTH} ${requiredHeight}`);
-    Elements.svg.innerHTML = '';
-    setupMultiLineSVG(paddedNumbers, decimalPos);
-    await performMultiLineStepByStep(paddedNumbers, decimalPos, myCalcId);
+export function showStaticResult(calcData) {
+    if (!calcData) return;
+    currentCalculationId++;
+    isPaused = false;
+    isShowingResult = true;
+    flushPauseResolvers();
+    stopSpeaking();
+    setPauseButtonState(false);
+
+    currentCalculationData = {
+        ...calcData,
+        operation: calcData.operation === 'sub' ? 'sub' : 'add'
+    };
+    hasExplainedPaddingZero = true;
+
+    const prelimSteps = computeSteps(currentCalculationData, null);
+    currentMetrics = getCurrentMetrics(currentCalculationData, prelimSteps);
+    procedureSteps = computeSteps(currentCalculationData, currentMetrics);
+
+    setUIMode('result');
+    renderSnapshotUpToStep(procedureSteps.length - 1, false);
+    activeStepCursor = procedureSteps.length - 1;
+
+    setExplanation(`Mostrando el resultado: ${formatDecimal(currentCalculationData.resultString)}.`);
+    renderProcedure();
+    renderVerificationBanner();
+    setupVoiceReaderForCurrentCalculation();
+    setupProcedureHover();
+    updateStepButtonsUI();
 }
 
 /**
- * Pide al usuario que ingrese un número durante el Modo Práctica (Promesa).
+ * Navega un paso hacia atrás o adelante en la pizarra.
  */
-async function requireUserInput(x, y, correctAnswer, type) {
+export function stepCalculation(delta) {
+    if (!currentCalculationData || procedureSteps.length === 0) return;
+
+    currentCalculationId++;
+    isPaused = false;
+    isShowingResult = true;
+    flushPauseResolvers();
+    setPauseButtonState(false);
+    stopSpeaking();
+
+    const maxIdx = procedureSteps.length - 1;
+    let nextIdx = activeStepCursor + delta;
+    if (activeStepCursor < 0) nextIdx = delta > 0 ? 0 : maxIdx;
+    nextIdx = Math.max(0, Math.min(maxIdx, nextIdx));
+    activeStepCursor = nextIdx;
+
+    const prelimSteps = computeSteps(currentCalculationData, null);
+    currentMetrics = getCurrentMetrics(currentCalculationData, prelimSteps);
+    procedureSteps = computeSteps(currentCalculationData, currentMetrics);
+
+    setUIMode('result');
+    renderProcedure();
+    setupVoiceReaderForCurrentCalculation();
+    setupProcedureHover();
+    renderSnapshotUpToStep(activeStepCursor, true);
+    renderVerificationBanner();
+    updateStepButtonsUI();
+}
+
+function updateStepButtonsUI() {
+    if (!Elements.prevStepBtn || !Elements.nextStepBtn) return;
+    const maxIdx = procedureSteps.length - 1;
+    Elements.prevStepBtn.disabled = maxIdx < 0 || activeStepCursor <= 0;
+    Elements.nextStepBtn.disabled = maxIdx < 0 || activeStepCursor >= maxIdx;
+}
+
+/**
+ * Redibuja el SVG exactamente hasta el paso indicado.
+ */
+function renderSnapshotUpToStep(stepLimit, highlightCurrent = true) {
+    const { paddedNumbers, decimalPosition, operation, isPaddingZeroMatrix } = currentCalculationData;
+    const numDigits = paddedNumbers[0].length;
+    const { resultY, endX, columnWidth } = currentMetrics;
+    const showVerifyNow = isShowingResult && UIState.showVerification && stepLimit >= procedureSteps.length - 1;
+
+    Elements.svg.setAttribute('viewBox', `0 0 ${currentMetrics.width} ${currentMetrics.height}`);
+    Elements.svg.innerHTML = '';
+    setupBaseSVG(paddedNumbers, decimalPosition, operation, isPaddingZeroMatrix, currentMetrics, {
+        showVerification: showVerifyNow
+    });
+
+    const latestTopValues = new Map();
+    const struckIndices = new Set();
+
+    for (let s = 0; s <= stepLimit && s < procedureSteps.length; s++) {
+        const step = procedureSteps[s];
+        if (operation === 'sub') {
+            if (step.borrowEvents?.length) {
+                step.borrowEvents.forEach((ev) => {
+                    struckIndices.add(ev.digitIndex);
+                    latestTopValues.set(ev.digitIndex, ev.newValue);
+                });
+            }
+            Elements.svg.appendChild(createSvgElement('text', {
+                x: step.x,
+                y: resultY,
+                class: 'digit result-text'
+            }, step.resultDigit));
+        } else {
+            Elements.svg.appendChild(createSvgElement('text', {
+                x: step.x,
+                y: resultY,
+                class: 'digit result-text'
+            }, step.resultDigit));
+            if (step.carryOut > 0) {
+                const carryX = endX - (step.stepIndex + 1) * columnWidth;
+                drawCarryBadge(carryX, Y_CARRY, step.carryOut, false);
+            }
+        }
+    }
+
+    if (operation === 'sub') {
+        struckIndices.forEach((dIdx) => {
+            const colI = numDigits - 1 - dIdx;
+            const x = endX - colI * columnWidth;
+            Elements.svg.appendChild(createSvgElement('line', {
+                x1: x - 13,
+                y1: Y_START + 4,
+                x2: x + 13,
+                y2: Y_START - 28,
+                class: 'strike-line'
+            }));
+        });
+        latestTopValues.forEach((val, dIdx) => {
+            const colI = numDigits - 1 - dIdx;
+            const x = endX - colI * columnWidth;
+            drawBorrowBadge(x, Y_CARRY, val, false);
+        });
+    }
+
+    if (decimalPosition > 0 && stepLimit >= decimalPosition - 1) {
+        const commaX = endX - decimalPosition * columnWidth + columnWidth / 2;
+        Elements.svg.appendChild(createSvgElement('text', {
+            x: commaX,
+            y: resultY,
+            class: 'decimal-point result-comma'
+        }, ','));
+    }
+
+    // Arcos y sumas de comprobación sobre el total
+    if (showVerifyNow && operation === 'add') {
+        drawVerificationResultArcs(currentCalculationData, currentMetrics);
+    }
+
+    if (highlightCurrent && stepLimit >= 0 && stepLimit < procedureSteps.length) {
+        const current = procedureSteps[stepLimit];
+        highlightColumnByStepIndex(current.stepIndex);
+        updateStepBadge(stepLimit + 1);
+        setExplanation(formatLiveExplanation(current));
+        markActiveProcedureItem(current.stepIndex);
+    } else {
+        clearColumnHighlight();
+        updateStepBadge(null);
+        markActiveProcedureItem(-1);
+    }
+}
+
+function renderVerificationBanner() {
+    const banner = Elements.verificationBanner;
+    if (!banner) return;
+    if (!isShowingResult || !UIState.showVerification || !currentCalculationData) {
+        banner.classList.add('hidden');
+        banner.textContent = '';
+        return;
+    }
+
+    const data = computeVerificationData(currentCalculationData);
+    if (!data) {
+        banner.classList.add('hidden');
+        return;
+    }
+
+    banner.innerHTML = '';
+    const title = document.createElement('strong');
+    title.className = 'verify-title';
+
+    const detail = document.createElement('span');
+    detail.className = 'verify-detail';
+
+    const badge = document.createElement('span');
+    badge.className = `verify-badge ${data.ok ? 'is-ok' : 'is-warn'}`;
+    badge.textContent = data.ok ? '✓ ¡Correcto!' : 'Revisar';
+
+    if (data.type === 'sub') {
+        title.textContent = 'Comprobación (Prueba de la resta): ';
+        detail.textContent = `${formatDecimal(data.diferencia)} + ${formatDecimal(data.sustraendo)} = ${formatDecimal(data.minuendo)}`;
+    } else {
+        title.textContent = 'Comprobación (Prueba del 9): ';
+        const leftChain = data.leftReduced.chain.join(' → ');
+        const rightChain = data.rightReduced.chain.join(' → ');
+        detail.textContent = `Sumandos: ${data.rowSums.join(' + ')} = ${leftChain} · Total: ${rightChain}`;
+    }
+
+    banner.appendChild(title);
+    banner.appendChild(detail);
+    banner.appendChild(badge);
+    banner.classList.remove('hidden');
+}
+
+function formatLiveExplanation(step) {
+    const decPos = currentCalculationData.decimalPosition || 0;
+    const colName = getPlaceValueLabel(step.stepIndex, decPos, false);
+
+    if (currentCalculationData.operation === 'sub') {
+        if (step.borrowed) {
+            return `Columna de las ${colName}: pedimos 1 prestado. ${step.topDigit} − ${step.bottomDigit} = ${step.resultDigit}.`;
+        }
+        return `Columna de las ${colName}: ${step.topDigit} − ${step.bottomDigit} = ${step.resultDigit}.`;
+    }
+
+    if (step.isFinalCarry) {
+        return `¡Último paso! Bajamos la llevada ${step.carryIn} directamente al resultado.`;
+    }
+    const carryNote = step.carryIn > 0 ? ` + ${step.carryIn} (llevada)` : '';
+    const outNote = step.carryOut > 0 ? ` y nos llevamos ${step.carryOut}.` : '.';
+    return `Columna de las ${colName}: ${step.digits.join(' + ')}${carryNote} = ${step.sum}. Escribimos ${step.resultDigit}${outNote}`;
+}
+
+async function animateAddition(myCalcId) {
+    const { decimalPosition } = currentCalculationData;
+    const { resultY, endX, columnWidth } = currentMetrics;
+    let practiceFirstTryAll = true;
+
+    for (let idx = 0; idx < procedureSteps.length; idx++) {
+        if (currentCalculationId !== myCalcId) return;
+        const step = procedureSteps[idx];
+        activeStepCursor = idx;
+        highlightColumnByStepIndex(step.stepIndex);
+        updateStepBadge(idx + 1);
+
+        if (!UIState.isPracticeMode) {
+            const ok = await controlledSleep(950, myCalcId);
+            if (!ok) return;
+        }
+
+        if (step.isFinalCarry) {
+            setExplanation(formatLiveExplanation(step));
+            if (UIState.isPracticeMode) {
+                const res = await requireUserInput(
+                    step.x,
+                    resultY,
+                    step.carryIn,
+                    'result',
+                    `Pista: el ${step.carryIn} que nos llevamos baja directo porque ya no hay más columnas.`,
+                    myCalcId
+                );
+                if (!res || currentCalculationId !== myCalcId) return;
+                if (!res.firstTry) practiceFirstTryAll = false;
+            } else {
+                const ok = await controlledSleep(1050, myCalcId);
+                if (!ok) return;
+            }
+            Elements.svg.appendChild(createSvgElement('text', {
+                x: step.x,
+                y: resultY,
+                class: 'digit result-text anim-svg-pop'
+            }, step.carryIn));
+            continue;
+        }
+
+        setExplanation(formatLiveExplanation(step));
+
+        if (UIState.isPracticeMode) {
+            const hintSum = `${step.digits.join(' + ')}${step.carryIn > 0 ? ` + ${step.carryIn} que llevamos` : ''} = ${step.sum}. ¿Qué cifra va abajo?`;
+            setExplanation(`¡Tu turno! Columna de las ${getPlaceValueLabel(step.stepIndex, decimalPosition, false)}.`);
+            const res = await requireUserInput(step.x, resultY, step.resultDigit, 'result', hintSum, myCalcId);
+            if (!res || currentCalculationId !== myCalcId) return;
+            if (!res.firstTry) practiceFirstTryAll = false;
+        }
+
+        Elements.svg.appendChild(createSvgElement('text', {
+            x: step.x,
+            y: resultY,
+            class: 'digit result-text anim-svg-pop'
+        }, step.resultDigit));
+
+        if (step.carryOut > 0) {
+            const carryX = endX - (step.stepIndex + 1) * columnWidth;
+
+            if (UIState.isPracticeMode) {
+                setExplanation(`¡Bien! Como la suma dio ${step.sum}, ¿cuánto nos llevamos a la siguiente columna?`);
+                const res = await requireUserInput(
+                    carryX,
+                    Y_CARRY,
+                    step.carryOut,
+                    'carry',
+                    `Pista: en ${step.sum}, la cifra de las decenas (${step.carryOut}) es la que nos llevamos.`,
+                    myCalcId
+                );
+                if (!res || currentCalculationId !== myCalcId) return;
+                if (!res.firstTry) practiceFirstTryAll = false;
+            }
+
+            drawCarryArcArrow(step.x, Y_CARRY + 16, carryX, Y_CARRY);
+            drawCarryBadge(carryX, Y_CARRY, step.carryOut, true);
+        }
+
+        if (decimalPosition > 0 && step.stepIndex === decimalPosition - 1) {
+            const commaX = endX - decimalPosition * columnWidth + columnWidth / 2;
+            Elements.svg.appendChild(createSvgElement('text', {
+                x: commaX,
+                y: resultY,
+                class: 'decimal-point result-comma anim-svg-pop'
+            }, ','));
+        }
+
+        if (!UIState.isPracticeMode) {
+            const ok = await controlledSleep(1150, myCalcId);
+            if (!ok) return;
+        } else {
+            await sleep(320);
+        }
+    }
+
+    if (currentCalculationId !== myCalcId) return;
+
+    clearColumnHighlight();
+    updateStepBadge(null);
+    if (UIState.isPracticeMode) {
+        addPracticeReward(practiceFirstTryAll);
+        const bonus = practiceFirstTryAll ? ' (+2 ⭐ ¡Perfecto al primer intento!)' : ' (+1 ⭐)';
+        setExplanation(`🎉 ¡Felicitaciones! Resultado: ${formatDecimal(currentCalculationData.resultString)}${bonus}`);
+        leerEnVoz('¡Felicitaciones! ¡Lo lograste!');
+        launchConfetti();
+    } else {
+        setExplanation(`¡Listo! El resultado es ${formatDecimal(currentCalculationData.resultString)}.`);
+    }
+}
+
+async function animateSubtraction(myCalcId) {
+    const { paddedNumbers, decimalPosition } = currentCalculationData;
+    const numDigits = paddedNumbers[0].length;
+    const { resultY, endX, columnWidth } = currentMetrics;
+    const topOverlays = new Map();
+    let practiceFirstTryAll = true;
+
+    const updateBorrowVisuals = (events) => {
+        if (events.length >= 2) {
+            const donor = events[0];
+            const target = events[events.length - 1];
+            const donorX = endX - (numDigits - 1 - donor.digitIndex) * columnWidth;
+            const targetX = endX - (numDigits - 1 - target.digitIndex) * columnWidth;
+            drawCarryArcArrow(donorX, Y_CARRY - 4, targetX, Y_CARRY - 4, true);
+        }
+
+        events.forEach((ev) => {
+            const colI = numDigits - 1 - ev.digitIndex;
+            const x = endX - colI * columnWidth;
+
+            if (!topOverlays.has(ev.digitIndex)) {
+                Elements.svg.appendChild(createSvgElement('line', {
+                    x1: x - 13,
+                    y1: Y_START + 4,
+                    x2: x + 13,
+                    y2: Y_START - 28,
+                    class: 'strike-line'
+                }));
+            }
+            const existing = topOverlays.get(ev.digitIndex);
+            if (existing) existing.remove();
+            const group = drawBorrowBadge(x, Y_CARRY, ev.newValue, true);
+            topOverlays.set(ev.digitIndex, group);
+        });
+    };
+
+    for (let idx = 0; idx < procedureSteps.length; idx++) {
+        if (currentCalculationId !== myCalcId) return;
+        const step = procedureSteps[idx];
+        activeStepCursor = idx;
+        highlightColumnByStepIndex(step.stepIndex);
+        updateStepBadge(idx + 1);
+
+        if (!UIState.isPracticeMode) {
+            const ok = await controlledSleep(950, myCalcId);
+            if (!ok) return;
+        }
+
+        if (step.borrowed && step.borrowEvents.length > 0) {
+            setExplanation(`En las ${getPlaceValueLabel(step.stepIndex, decimalPosition, false)}, ${step.originalTopDigit} es menor que ${step.bottomDigit}. ¡Pedimos 1 prestado!`);
+            updateBorrowVisuals(step.borrowEvents);
+            if (!UIState.isPracticeMode) {
+                const ok = await controlledSleep(1100, myCalcId);
+                if (!ok) return;
+            }
+        }
+
+        setExplanation(formatLiveExplanation(step));
+
+        if (UIState.isPracticeMode) {
+            const hint = `Pista: ${step.topDigit} − ${step.bottomDigit} = ${step.resultDigit}.`;
+            setExplanation(`¡Tu turno! ¿Cuánto es ${step.topDigit} − ${step.bottomDigit}?`);
+            const res = await requireUserInput(step.x, resultY, step.resultDigit, 'result', hint, myCalcId);
+            if (!res || currentCalculationId !== myCalcId) return;
+            if (!res.firstTry) practiceFirstTryAll = false;
+        }
+
+        Elements.svg.appendChild(createSvgElement('text', {
+            x: step.x,
+            y: resultY,
+            class: 'digit result-text anim-svg-pop'
+        }, step.resultDigit));
+
+        if (decimalPosition > 0 && step.stepIndex === decimalPosition - 1) {
+            const commaX = endX - decimalPosition * columnWidth + columnWidth / 2;
+            Elements.svg.appendChild(createSvgElement('text', {
+                x: commaX,
+                y: resultY,
+                class: 'decimal-point result-comma anim-svg-pop'
+            }, ','));
+        }
+
+        if (!UIState.isPracticeMode) {
+            const ok = await controlledSleep(1150, myCalcId);
+            if (!ok) return;
+        } else {
+            await sleep(320);
+        }
+    }
+
+    if (currentCalculationId !== myCalcId) return;
+
+    clearColumnHighlight();
+    updateStepBadge(null);
+    if (UIState.isPracticeMode) {
+        addPracticeReward(practiceFirstTryAll);
+        const bonus = practiceFirstTryAll ? ' (+2 ⭐ ¡Perfecto al primer intento!)' : ' (+1 ⭐)';
+        setExplanation(`🎉 ¡Excelente resta! Resultado: ${formatDecimal(currentCalculationData.resultString)}${bonus}`);
+        leerEnVoz('¡Excelente! ¡Terminaste la resta!');
+        launchConfetti();
+    } else {
+        setExplanation(`¡Listo! El resultado de la resta es ${formatDecimal(currentCalculationData.resultString)}.`);
+    }
+}
+
+/**
+ * Dibuja un círculo naranja con el dígito llevado.
+ */
+function drawCarryBadge(cx, cy, value, animate = false) {
+    const g = createSvgElement('g', { class: `carry-badge-group${animate ? ' anim-svg-pop' : ''}` });
+    const r = String(value).length > 1 ? 15 : 13;
+    g.appendChild(createSvgElement('circle', { cx, cy, r, class: 'carry-badge-circle' }));
+    g.appendChild(createSvgElement('text', { x: cx, y: cy + 5.5, class: 'carry-badge-text' }, value));
+    Elements.svg.appendChild(g);
+    return g;
+}
+
+/**
+ * Dibuja un círculo morado con el dígito actualizado al pedir prestado.
+ */
+function drawBorrowBadge(cx, cy, value, animate = false) {
+    const g = createSvgElement('g', { class: `borrow-badge-group${animate ? ' anim-svg-pop' : ''}` });
+    const r = String(value).length > 1 ? 15 : 13;
+    g.appendChild(createSvgElement('circle', { cx, cy, r, class: 'borrow-badge-circle' }));
+    g.appendChild(createSvgElement('text', { x: cx, y: cy + 5.5, class: 'borrow-badge-text' }, value));
+    Elements.svg.appendChild(g);
+    return g;
+}
+
+/**
+ * Dibuja un pequeño arco punteado conectando la columna origen con la llevada/préstamo.
+ */
+function drawCarryArcArrow(fromX, fromY, toX, toY, isBorrow = false) {
+    const midX = (fromX + toX) / 2;
+    const peakY = Math.min(fromY, toY) - 18;
+    const path = createSvgElement('path', {
+        d: `M ${fromX} ${fromY - 10} Q ${midX} ${peakY} ${toX + (isBorrow ? -6 : 6)} ${toY - 12}`,
+        class: isBorrow ? 'borrow-arc-arrow' : 'carry-arc-arrow'
+    });
+    Elements.svg.appendChild(path);
+}
+
+/**
+ * Actualiza el pill flotante "Paso X" del lado izquierdo.
+ */
+function updateStepBadge(stepNumber) {
+    const badge = Elements.svg?.querySelector('#step-badge-group');
+    if (!badge) return;
+    if (!stepNumber || !UIState.showLabels) {
+        badge.setAttribute('opacity', '0');
+        return;
+    }
+    badge.setAttribute('opacity', '1');
+    const txt = badge.querySelector('#step-badge-text');
+    if (txt) txt.textContent = `Paso ${stepNumber}`;
+}
+
+/**
+ * Dibuja una flecha horizontal limpia con punta triangular.
+ */
+function createArrow(x1, y1, x2, y2, colorClass, inlineColor = null) {
+    const g = createSvgElement('g', { class: `textbook-arrow ${colorClass}` });
+    const attrs = { x1, y1, x2, y2, class: 'arrow-line' };
+    if (inlineColor) attrs.stroke = inlineColor;
+    g.appendChild(createSvgElement('line', attrs));
+
+    const angle = Math.atan2(y2 - y1, x2 - x1);
+    const size = 6.5;
+    const p1x = x2 - size * Math.cos(angle - Math.PI / 6);
+    const p1y = y2 - size * Math.sin(angle - Math.PI / 6);
+    const p2x = x2 - size * Math.cos(angle + Math.PI / 6);
+    const p2y = y2 - size * Math.sin(angle + Math.PI / 6);
+    const headAttrs = {
+        d: `M ${p1x.toFixed(1)} ${p1y.toFixed(1)} L ${x2.toFixed(1)} ${y2.toFixed(1)} L ${p2x.toFixed(1)} ${p2y.toFixed(1)}`,
+        class: 'arrow-head'
+    };
+    if (inlineColor) headAttrs.stroke = inlineColor;
+    g.appendChild(createSvgElement('path', headAttrs));
+    return g;
+}
+
+/**
+ * Dibuja arcos curvos debajo de cada dígito de una fila (como la comprobación escolar).
+ */
+function drawRowVerificationArcs(rowDigits, rowY, decimalPos, numDigits, endX, columnWidth, color, rightLabelValue) {
+    const g = createSvgElement('g', { class: 'verify-arcs-group anim-svg-pop' });
+    const arcY = rowY + 8;
+    const arcDepth = 9;
+
+    let minArcX = Infinity;
+    let maxArcX = -Infinity;
+
+    for (let i = 0; i < rowDigits.length; i++) {
+        const x = endX - i * columnWidth;
+        const half = columnWidth * 0.4;
+        const startX = x - half;
+        const endArcX = x + half;
+        if (startX < minArcX) minArcX = startX;
+        if (endArcX > maxArcX) maxArcX = endArcX;
+
+        g.appendChild(createSvgElement('path', {
+            d: `M ${startX.toFixed(1)} ${arcY} Q ${x.toFixed(1)} ${(arcY + arcDepth).toFixed(1)} ${endArcX.toFixed(1)} ${arcY}`,
+            fill: 'none',
+            stroke: color,
+            'stroke-width': '2.6',
+            'stroke-linecap': 'round'
+        }));
+    }
+
+    const arrowStartX = maxArcX + 10;
+    const arrowEndX = arrowStartX + 34;
+    g.appendChild(createArrow(arrowStartX, rowY - 10, arrowEndX, rowY - 10, 'verify-arrow', color));
+    g.appendChild(createSvgElement('text', {
+        x: arrowEndX + 10,
+        y: rowY - 2,
+        class: 'verify-sum-value',
+        fill: color
+    }, String(rightLabelValue)));
+
+    Elements.svg.appendChild(g);
+}
+
+function drawVerificationResultArcs(calcData, metrics) {
+    const { decimalPosition, resultString } = calcData;
+    const { endX, columnWidth, resultY } = metrics;
+    const resultDigitsOnly = resultString.replace('-', '').replace('.', '');
+    const resultSum = sumDigits(resultString);
+    drawRowVerificationArcs(
+        resultDigitsOnly.split(''),
+        resultY,
+        decimalPosition,
+        resultDigitsOnly.length,
+        endX,
+        columnWidth,
+        VERIFY_RESULT_COLOR,
+        resultSum
+    );
+}
+
+/**
+ * Input flotante interactivo sobre el SVG para el Modo Práctica.
+ */
+async function requireUserInput(x, y, correctAnswer, type, hintText, myCalcId) {
     return new Promise((resolve) => {
-        // Columna es de 35px. Caja un poco más ancha para estar cómoda pero no solapar.
-        const boxWidth = 38;
-        const boxHeight = 48;
-        
+        const expectedLen = String(correctAnswer).length;
+        const boxWidth = Math.max(42, expectedLen * 24 + 14);
+        const boxHeight = 46;
+
         const fo = createSvgElement('foreignObject', {
-            x: x - boxWidth / 2, 
-            y: y - boxHeight / 2, 
+            x: x - boxWidth / 2,
+            y: y - boxHeight / 2 - 4,
             width: boxWidth,
             height: boxHeight,
-            style: 'overflow: visible;' // Para no recortar el box-shadow (resplandor)
+            style: 'overflow: visible;'
         });
-        
-        const inputDiv = document.createElement('div');
-        inputDiv.style.width = '100%';
-        inputDiv.style.height = '100%';
-        inputDiv.style.display = 'flex';
-        inputDiv.style.alignItems = 'center';
-        inputDiv.style.justifyContent = 'center';
-        
+
+        const wrapper = document.createElement('div');
+        wrapper.className = 'practice-input-wrapper';
+
         const input = document.createElement('input');
-        input.type = 'number';
-        input.className = 'practice-input-overlay';
-        input.style.width = '100%';
-        input.style.height = '100%';
-        
-        if (type === 'carry') {
-            input.style.fontSize = '20px';
-            input.style.borderColor = '#3B82F6'; 
-            input.style.boxShadow = '0 0 10px rgba(59, 130, 246, 0.6)';
-        } else {
-            input.style.fontSize = '26px';
-        }
-        
-        inputDiv.appendChild(input);
-        fo.appendChild(inputDiv);
+        input.type = 'text';
+        input.inputMode = 'numeric';
+        input.autocomplete = 'off';
+        input.maxLength = expectedLen;
+        input.className = `practice-input-overlay ${type === 'carry' ? 'is-carry' : ''}`;
+        input.setAttribute('aria-label', type === 'carry' ? 'Ingresa la llevada' : 'Ingresa el resultado de la columna');
+
+        wrapper.appendChild(input);
+        fo.appendChild(wrapper);
         Elements.svg.appendChild(fo);
-        
-        setTimeout(() => input.focus(), 50);
-        
+
+        setTimeout(() => {
+            if (fo.isConnected) input.focus();
+        }, 50);
+
+        let attempts = 0;
+
         function checkAnswer() {
+            if (currentCalculationId !== myCalcId) {
+                if (fo.parentNode) fo.parentNode.removeChild(fo);
+                resolve(null);
+                return;
+            }
             if (input.value === '') return;
+
             if (parseInt(input.value, 10) === correctAnswer) {
-                leerEnVoz(['¡Correcto!', '¡Muy bien!', '¡Excelente!'][Math.floor(Math.random() * 3)]);
-                Elements.svg.removeChild(fo);
-                resolve();
+                speakPraise();
+                if (fo.parentNode) fo.parentNode.removeChild(fo);
+                resolve({ firstTry: attempts === 0 });
             } else {
+                attempts++;
+                resetPracticeStreak();
                 input.classList.remove('shake-error');
                 void input.offsetWidth;
                 input.classList.add('shake-error');
-                leerEnVoz('Intenta otra vez.');
                 input.value = '';
+
+                if (attempts >= 2 && hintText) {
+                    setExplanation(hintText);
+                    leerEnVoz(hintText);
+                } else {
+                    speakRetry();
+                }
             }
         }
 
         input.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') checkAnswer();
         });
-        
+
         input.addEventListener('input', () => {
-             if (input.value.length >= correctAnswer.toString().length) {
-                 checkAnswer();
-             }
+            input.value = input.value.replace(/[^0-9]/g, '');
+            if (input.value.length >= expectedLen) checkAnswer();
         });
     });
 }
 
-/**
- * Realiza la suma columna por columna con animaciones.
- * @param {Array<string>} paddedNumbers - Los números alineados.
- * @param {number} decimalPos - La posición del punto decimal.
- * @returns {Promise<void>}
- */
-async function performMultiLineStepByStep(paddedNumbers, decimalPos, myCalcId) {
-    let carry = 0;
+function setupBaseSVG(paddedNumbers, decimalPos, operation, isPaddingZeroMatrix, metrics, options = {}) {
+    const { showVerification = false } = options;
+    const isSub = operation === 'sub';
     const numDigits = paddedNumbers[0].length;
-    const resultY = Y_START + (paddedNumbers.length + 1) * ROW_HEIGHT;
-    let allCarries = [];
+    const numRows = paddedNumbers.length;
+    const { endX, columnWidth, digitsStartX, lineY, resultY, signX } = metrics;
 
-    for (let i = 0; i < numDigits; i++) {
-        if (currentCalculationId !== myCalcId) return; // Abortar si hubo reinicio
-        const digitIndex = numDigits - 1 - i;
-        const x = END_X - (i * COLUMN_WIDTH);
-        Elements.svg.querySelector('#highlight-rect')?.setAttribute('x', x - COLUMN_WIDTH / 2);
-        
-        if (!UIState.isPracticeMode) {
-            await sleep(1200);
-            if (currentCalculationId !== myCalcId) return; // Abortar tras pausa
-        }
+    // Resaltado redondeado de columna activa
+    Elements.svg.appendChild(createSvgElement('rect', {
+        id: 'highlight-rect',
+        x: -1000,
+        y: Y_LABELS - 16,
+        width: columnWidth,
+        height: resultY - Y_LABELS + 28,
+        rx: 12,
+        class: 'highlight-rect'
+    }));
 
-        let columnSum = carry;
-        let explanationDigits = [];
-        paddedNumbers.forEach(numStr => {
-            const digit = parseInt(numStr[digitIndex]);
-            columnSum += digit;
-            explanationDigits.push(digit);
-        });
-
-        const digitForColumn = columnSum % 10;
-        const newCarry = Math.floor(columnSum / 10);
-        procedureSteps.push({ digits: explanationDigits, carryIn: carry, sum: columnSum, resultDigit: digitForColumn, carryOut: newCarry, x, stepIndex: i });
-        carry = newCarry;
-
-        setExplanation(`Columna: ...${columnSum}. Se escribe ${digitForColumn}, se lleva ${carry}.`);
-        
-        if (UIState.isPracticeMode) {
-            setExplanation(`¡Tu turno! ¿Cuánto es la suma principal de esta columna?`);
-            await requireUserInput(x, resultY, digitForColumn, 'result');
-            if (currentCalculationId !== myCalcId) return; // Abortar si cambiaron en medio del input
-        }
-        
-        Elements.svg.appendChild(createSvgElement('text', { x, y: resultY, class: 'digit result-text' }, digitForColumn));
-
-        const prevCarryElement = Elements.svg.querySelector('.carry-text');
-        if (prevCarryElement) prevCarryElement.remove();
-        if (carry > 0) {
-            allCarries.push({ value: carry, x: x - COLUMN_WIDTH });
-            
-            if (UIState.isPracticeMode) {
-                setExplanation(`¿Y cuánto nos llevamos a la siguiente columna?`);
-                await requireUserInput(x - COLUMN_WIDTH, Y_CARRY, carry, 'carry');
-                if (currentCalculationId !== myCalcId) return;
-            }
-            
-            Elements.svg.appendChild(createSvgElement('text', { x: x - COLUMN_WIDTH, y: Y_CARRY, class: 'digit carry-text' }, carry));
-        }
-        
-        if (!UIState.isPracticeMode) {
-            await sleep(1500);
-        } else {
-            await sleep(400); // Pausa corta tras el éxito en modo práctica
-        }
-    }
-
-    if (currentCalculationId !== myCalcId) return;
-
-    if (carry > 0) {
-        setExplanation(`¡Casi terminamos! Agregamos la llevada que nos quedó, el ${carry}. Como no hay más que sumar, la ponemos abajo.`);
-        
-        const finalX = END_X - (numDigits * COLUMN_WIDTH);
-        if (UIState.isPracticeMode) {
-            setExplanation(`El último paso. ¿Qué número baja directo?`);
-            await requireUserInput(finalX, resultY, carry, 'result');
-            if (currentCalculationId !== myCalcId) return;
-        } else {
-            await sleep(1500);
-            if (currentCalculationId !== myCalcId) return;
-        }
-        Elements.svg.appendChild(createSvgElement('text', { x: finalX, y: resultY, class: 'digit result-text' }, carry));
-        procedureSteps.push({
-            digits: [],
-            carryIn: carry,
-            sum: carry,
-            resultDigit: carry,
-            carryOut: 0,
-            x: END_X - (numDigits * COLUMN_WIDTH),
-            isFinalCarry: true,
-            stepIndex: numDigits
-        });
-    } else {
-        setExplanation("¡Muy bien! Y como no nos llevamos nada, la cuenta está terminada.");
-        await sleep(1500);
-    }
-    
-    if (currentCalculationId !== myCalcId) return;
-
-    // 🎉 Modo Práctica: ¡Felicitar al alumno con confeti!
-    if (UIState.isPracticeMode) {
-        setExplanation('🎉 ¡Felicitaciones! ¡Completaste toda la suma correctamente!');
-        leerEnVoz('¡Felicitaciones! ¡Lo lograste! ¡Eres muy inteligente!');
-        launchConfetti();
-    }
-
-    Elements.svg.querySelector('#highlight-rect')?.setAttribute('x', -1000);
-    const finalFloatingCarry = Elements.svg.querySelector('.carry-text');
-    if (finalFloatingCarry) finalFloatingCarry.remove();
-    allCarries.forEach(c => Elements.svg.appendChild(createSvgElement('text', { x: c.x, y: Y_CARRY, class: 'digit carry-text' }, c.value)));
-
+    // Guía vertical punteada en la coma decimal
     if (decimalPos > 0) {
-        const decimalResultX = END_X - (decimalPos * COLUMN_WIDTH) + COLUMN_WIDTH / 2;
-        Elements.svg.appendChild(createSvgElement('text', { x: decimalResultX, y: resultY, class: 'decimal-point' }, '.'));
+        const commaX = endX - decimalPos * columnWidth + columnWidth / 2;
+        Elements.svg.appendChild(createSvgElement('line', {
+            x1: commaX,
+            y1: Y_LABELS + 10,
+            x2: commaX,
+            y2: resultY + 10,
+            class: 'decimal-guide'
+        }));
     }
-}
 
-/**
- * Muestra el resultado de un cálculo anterior de forma estática en el SVG.
- * @param {object} calcData - Los datos del cálculo a mostrar.
- */
-export function showStaticResult(calcData) {
-    currentCalculationData = calcData;
-    procedureSteps = [];
-    setUIMode('result');
-    Elements.svg.innerHTML = '';
-    hasExplainedPaddingZero = true;
-
-    const { paddedNumbers, decimalPosition, resultString } = calcData;
-    const numDigits = paddedNumbers[0].length;
-    const requiredHeight = Y_START + (paddedNumbers.length + 2) * ROW_HEIGHT;
-    Elements.svg.setAttribute('viewBox', `0 0 ${SVG_WIDTH} ${requiredHeight}`);
-
-    setupMultiLineSVG(paddedNumbers, decimalPosition);
-
-    let carry = 0;
-    let allCarries = [];
-
-    // Recalcular los carries y pasos para el modo estático
+    // Etiquetas de valor posicional (U, D, C, d, c...)
     for (let i = 0; i < numDigits; i++) {
-        const digitIndex = numDigits - 1 - i;
-        let columnSum = carry;
-        paddedNumbers.forEach(numStr => {
-            columnSum += parseInt(numStr[digitIndex]);
-        });
-        const newCarry = Math.floor(columnSum / 10);
-        const stepDigits = paddedNumbers.map(num => parseInt(num[digitIndex]));
-
-        procedureSteps.push({ digits: stepDigits, carryIn: carry, sum: columnSum, resultDigit: columnSum % 10, carryOut: newCarry, x: END_X - (i * COLUMN_WIDTH), stepIndex: i });
-
-        carry = newCarry;
-        if (carry > 0) {
-            allCarries.push({ value: carry, x: END_X - ((i + 1) * COLUMN_WIDTH) });
-        }
-    }
-    // Añadir el paso final de llevada si existe
-    if (carry > 0) {
-        procedureSteps.push({
-            digits: [],
-            carryIn: carry,
-            sum: carry,
-            resultDigit: carry,
-            carryOut: 0,
-            x: END_X - (numDigits * COLUMN_WIDTH),
-            isFinalCarry: true,
-            stepIndex: numDigits
-        });
+        const x = endX - i * columnWidth;
+        const label = getPlaceValueLabel(i, decimalPos, true);
+        const typeClass = i < decimalPos ? 'label-decimal' : 'label-integer';
+        Elements.svg.appendChild(createSvgElement('text', {
+            x,
+            y: Y_LABELS,
+            class: `place-value-label ${typeClass}`
+        }, label));
     }
 
-    // Dibujar el resultado final
-    const resultY = Y_START + (paddedNumbers.length + 1) * ROW_HEIGHT;
-    const actualResultForDisplay = resultString.replace('.', '');
+    // Pill "Paso X" a la izquierda (oculto cuando no hay paso activo)
+    const stepBadge = createSvgElement('g', { id: 'step-badge-group', opacity: '0', class: 'step-badge-group' });
+    stepBadge.appendChild(createSvgElement('rect', {
+        x: 10,
+        y: Y_START - 34,
+        width: 78,
+        height: 30,
+        rx: 10,
+        class: 'step-badge-rect'
+    }));
+    stepBadge.appendChild(createSvgElement('text', {
+        id: 'step-badge-text',
+        x: 49,
+        y: Y_START - 13,
+        class: 'step-badge-text'
+    }, 'Paso 1'));
+    stepBadge.appendChild(createSvgElement('path', {
+        d: `M 49 ${Y_START} Q 52 ${Y_START + 22} 84 ${Y_START + 20}`,
+        class: 'step-badge-arrow'
+    }));
+    Elements.svg.appendChild(stepBadge);
 
-    let svgColumnIndex = 0;
-    for (let i = actualResultForDisplay.length - 1; i >= 0; i--) {
-        const digit = actualResultForDisplay[i];
-        const x = END_X - (svgColumnIndex * COLUMN_WIDTH);
-        Elements.svg.appendChild(createSvgElement('text', { x, y: resultY, class: 'digit result-text' }, digit));
-        svgColumnIndex++;
+    // Signo clásico (+ verde / − rojo como en el boceto)
+    const opY = Y_START + (numRows - 1) * ROW_HEIGHT;
+    Elements.svg.appendChild(createSvgElement('text', {
+        x: signX,
+        y: opY,
+        class: `digit plus-sign-svg${isSub ? ' minus-sign-svg' : ''}`
+    }, isSub ? '−' : '+'));
+
+    // Anotación "Signo" en margen izquierdo (solo si showLabels está activo)
+    if (UIState.showLabels) {
+        const labelX = 52;
+        const labelY = opY - 26;
+        Elements.svg.appendChild(createSvgElement('text', {
+            x: labelX,
+            y: labelY - 6,
+            class: 'part-label part-label-sign'
+        }, 'Signo'));
+        Elements.svg.appendChild(createArrow(labelX + 26, labelY + 2, signX - 16, opY - 12, 'arrow-sign'));
     }
 
-    // Dibujar las llevadas
-    allCarries.forEach(c => Elements.svg.appendChild(createSvgElement('text', { x: c.x, y: Y_CARRY, class: 'digit carry-text' }, c.value)));
-
-    // Dibujar el punto decimal
-    if (decimalPosition > 0) {
-        const decimalXForResult = END_X - (decimalPosition * COLUMN_WIDTH) + COLUMN_WIDTH / 2;
-        Elements.svg.appendChild(createSvgElement('text', { x: decimalXForResult, y: resultY, class: 'decimal-point' }, '.'));
-    }
-
-    setExplanation(`Mostrando el resultado de la suma: ${resultString.replace('.', ',')}.`);
-    renderProcedure();
-    setupVoiceReaderForCurrentCalculation();
-    setupProcedureHover();
-}
-
-
-/**
- * Configura los elementos SVG iniciales para la suma multi-línea.
- * @param {Array<string>} paddedNumbers - Los números ya alineados.
- * @param {number} decimalPos - La posición del punto decimal.
- */
-function setupMultiLineSVG(paddedNumbers, decimalPos) {
-    const numDigits = paddedNumbers[0].length;
-    const requiredHeight = Y_START + (paddedNumbers.length + 2) * ROW_HEIGHT;
-    Elements.svg.appendChild(createSvgElement('rect', { id: 'highlight-rect', x: -1000, y: 0, width: COLUMN_WIDTH, height: requiredHeight, class: 'highlight-rect' }));
-
-    const integerLabels = ['U', 'D', 'C', 'UM', 'DM'];
-    const decimalLabels = ['d', 'c', 'm', 'dm'];
-
-    for (let i = 0; i < numDigits; i++) {
-        const x = END_X - (i * COLUMN_WIDTH);
-        let labelText = '';
-
-        if (i < decimalPos) {
-            const decimalIndex = decimalPos - 1 - i;
-            labelText = decimalLabels[decimalIndex] || '';
-        } else {
-            const integerIndex = i - decimalPos;
-            labelText = integerLabels[integerIndex] || '';
-        }
-
-        if (labelText) {
-            Elements.svg.appendChild(createSvgElement('text', { x, y: Y_LABELS, class: 'place-value-label' }, labelText));
-        }
-    }
-
-    if (paddedNumbers.length > 1) {
-        const plusX = END_X - (numDigits * COLUMN_WIDTH) - (COLUMN_WIDTH * 0.5);
-        const plusY = Y_START + ((paddedNumbers.length - 1) * ROW_HEIGHT);
-        Elements.svg.appendChild(createSvgElement('text', { x: plusX, y: plusY, class: 'digit plus-sign-svg' }, '+'));
-    }
+    // Operandos grandes, redondeados y alineados
     paddedNumbers.forEach((numStr, rowIndex) => {
-        const y = Y_START + (rowIndex * ROW_HEIGHT);
-        const colorClass = (rowIndex % 2 === 0) ? 'num1-text' : 'num2-text';
+        const y = Y_START + rowIndex * ROW_HEIGHT;
+        const padRow = isPaddingZeroMatrix?.[rowIndex] || null;
+        const rowColorClass = rowIndex % 2 === 0 ? 'num1-text' : 'num2-text';
+
         for (let i = 0; i < numDigits; i++) {
-            const x = END_X - (i * COLUMN_WIDTH);
-            const digit = numStr[numDigits - 1 - i];
+            const digitIndex = numDigits - 1 - i;
+            const x = endX - i * columnWidth;
+            const digit = numStr[digitIndex];
+            const isPad = padRow && padRow[digitIndex];
+
             if (decimalPos > 0 && i === decimalPos) {
-                Elements.svg.appendChild(createSvgElement('text', { x: x + COLUMN_WIDTH / 2, y, class: 'decimal-point' }, '.'));
+                Elements.svg.appendChild(createSvgElement('text', {
+                    x: x + columnWidth / 2,
+                    y,
+                    class: 'decimal-point'
+                }, ','));
             }
-            Elements.svg.appendChild(createSvgElement('text', { x, y, class: `digit ${colorClass}` }, digit));
+
+            Elements.svg.appendChild(createSvgElement('text', {
+                x,
+                y,
+                class: `digit operand-digit ${rowColorClass}${isPad ? ' padding-zero' : ''}`
+            }, digit));
+        }
+
+        // Lado derecho: o comprobación con arcos, o etiquetas clásicas ("Sumando" / "Minuendo")
+        if (showVerification && !isSub) {
+            const rowSum = sumDigits(numStr);
+            const rowColor = VERIFY_ROW_COLORS[rowIndex % VERIFY_ROW_COLORS.length];
+            drawRowVerificationArcs(numStr.split(''), y, decimalPos, numDigits, endX, columnWidth, rowColor, rowSum);
+        } else if (UIState.showLabels) {
+            const arrowStartX = endX + columnWidth * 0.52;
+            const arrowEndX = arrowStartX + 28;
+            const roleText = isSub
+                ? (rowIndex === 0 ? 'Minuendo' : 'Sustraendo')
+                : 'Sumando';
+            Elements.svg.appendChild(createArrow(arrowStartX, y - 12, arrowEndX, y - 12, 'arrow-part'));
+            Elements.svg.appendChild(createSvgElement('text', {
+                x: arrowEndX + 8,
+                y: y - 5,
+                class: 'part-label'
+            }, roleText));
         }
     });
-    const lineY = Y_START + (paddedNumbers.length * ROW_HEIGHT) - (ROW_HEIGHT / 2);
-    const lineStartX = END_X - (numDigits * COLUMN_WIDTH) - COLUMN_WIDTH * 1.5;
-    const lineEndX = END_X + COLUMN_WIDTH / 2;
-    Elements.svg.appendChild(createSvgElement('line', { x1: lineStartX, y1: lineY, x2: lineEndX, y2: lineY, class: 'sum-line-svg' }));
+
+    // Línea horizontal gruesa y redondeada (clásica de cuaderno)
+    const lineStartX = signX - 20;
+    const lineEndX = endX + columnWidth * 0.5;
+    Elements.svg.appendChild(createSvgElement('line', {
+        x1: lineStartX,
+        y1: lineY,
+        x2: lineEndX,
+        y2: lineY,
+        class: 'sum-line-svg'
+    }));
+
+    // Etiqueta del total / diferencia en margen derecho
+    if (UIState.showLabels && !(showVerification && !isSub)) {
+        const arrowStartX = endX + columnWidth * 0.52;
+        const arrowEndX = arrowStartX + 28;
+        Elements.svg.appendChild(createArrow(arrowStartX, resultY - 12, arrowEndX, resultY - 12, 'arrow-total'));
+        Elements.svg.appendChild(createSvgElement('text', {
+            x: arrowEndX + 8,
+            y: resultY - 5,
+            class: 'part-label part-label-total'
+        }, isSub ? 'Diferencia' : 'Suma o Total'));
+    }
 }
 
-/**
- * Renderiza la lista de pasos del procedimiento en la UI.
- */
 export function renderProcedure() {
+    if (!Elements.procedureList || !Elements.procedureSection) return;
     Elements.procedureList.innerHTML = '';
+
     if (procedureSteps.length === 0) {
-        Elements.procedureSection.classList.add('hidden');
+        Elements.procedureList.innerHTML = '<li class="panel-empty">Aquí verás cada paso.</li>';
         return;
     }
+
     Elements.procedureSection.classList.remove('hidden');
+    const isSub = currentCalculationData?.operation === 'sub';
+    const decPos = currentCalculationData?.decimalPosition || 0;
 
     procedureSteps.forEach((step, index) => {
         const li = document.createElement('li');
         li.className = 'anim-pop-in';
         li.setAttribute('role', 'button');
         li.setAttribute('tabindex', '0');
-        li.style.animationDelay = `${index * 50}ms`; // Retraso escalonado
-        li.dataset.stepIndex = step.stepIndex;
-        let explanationContent = `<strong>Paso ${index + 1}:</strong> `;
+        li.style.animationDelay = `${Math.min(index, 12) * 45}ms`;
+        li.dataset.stepIndex = String(step.stepIndex);
 
-        if (step.isFinalCarry) {
-            explanationContent += `<strong>Llevada final:</strong> El ${step.carryIn} que nos quedaba baja directamente.`;
+        const textSpan = document.createElement('span');
+        textSpan.className = 'procedure-text';
+
+        const stepNum = document.createElement('strong');
+        stepNum.textContent = `Paso ${index + 1}: `;
+        textSpan.appendChild(stepNum);
+
+        if (isSub) {
+            const colName = getPlaceValueLabel(step.stepIndex, decPos, false);
+            const borrowText = step.borrowed ? ' (pidiendo 1 prestado)' : '';
+            textSpan.appendChild(document.createTextNode(
+                `Columna de las ${colName}${borrowText}. ${step.topDigit} − ${step.bottomDigit} = ${step.resultDigit}.`
+            ));
+        } else if (step.isFinalCarry) {
+            const label = document.createElement('strong');
+            label.textContent = 'Llevada final: ';
+            textSpan.appendChild(label);
+            textSpan.appendChild(document.createTextNode(`El ${step.carryIn} baja directamente al resultado.`));
         } else {
-            explanationContent += `Columna de las ${getColumnaName(step.stepIndex, currentCalculationData.decimalPosition)}. `;
-            explanationContent += `Se suma ${step.digits.join(' + ')}`;
-            if (step.carryIn > 0) explanationContent += ` + ${step.carryIn} (llevada)`;
-            explanationContent += ` = ${step.sum}.`;
-            explanationContent += ` Se escribe ${step.resultDigit}`;
-            if (step.carryOut > 0) explanationContent += ` y se lleva ${step.carryOut}`;
-            explanationContent += `.`;
+            const colName = getPlaceValueLabel(step.stepIndex, decPos, false);
+            let detail = `Columna de las ${colName}. Se suma ${step.digits.join(' + ')}`;
+            if (step.carryIn > 0) detail += ` + ${step.carryIn} (llevada)`;
+            detail += ` = ${step.sum}. Se escribe ${step.resultDigit}`;
+            if (step.carryOut > 0) detail += ` y se lleva ${step.carryOut}`;
+            detail += '.';
+            textSpan.appendChild(document.createTextNode(detail));
         }
 
-        // La estructura interna del LI es importante para el estilo (flexbox) y para el lector de voz.
-        li.innerHTML = `<span class="procedure-text">${explanationContent}</span><span class="speaker-icon" aria-hidden="true">🔊</span>`;
+        const speaker = document.createElement('span');
+        speaker.className = 'speaker-icon';
+        speaker.setAttribute('aria-hidden', 'true');
+        speaker.textContent = '🔊';
+
+        li.appendChild(textSpan);
+        li.appendChild(speaker);
         Elements.procedureList.appendChild(li);
     });
 }
 
-/**
- * Helper para obtener el nombre de la columna.
- * Se mantendrá aquí por ahora, pero podría ser parte del módulo de voz.
- */
-function getColumnaName(stepIndex, decimalPosition) {
-    const intLabels = ['unidades', 'decenas', 'centenas', 'unidades de mil', 'decenas de mil'];
-    const decLabels = ['décimos', 'centésimos', 'milésimos', 'diezmilésimos'];
+function markActiveProcedureItem(stepIndex) {
+    if (!Elements.procedureList) return;
+    Elements.procedureList.querySelectorAll('li').forEach((li) => {
+        li.classList.toggle('active-step', parseInt(li.dataset.stepIndex, 10) === stepIndex);
+    });
+}
 
-    if (stepIndex < decimalPosition) {
-        const decIdx = decimalPosition - 1 - stepIndex;
-        return decLabels[decIdx] || `decimal ${decIdx + 1}`;
-    } else {
-        const intIdx = stepIndex - decimalPosition;
-        return intLabels[intIdx] || `entera ${intIdx + 1}`;
+function highlightColumnByStepIndex(stepIndex) {
+    const rect = Elements.svg?.querySelector('#highlight-rect');
+    const stepData = procedureSteps.find((s) => s.stepIndex === stepIndex);
+    if (rect && stepData && currentMetrics) {
+        rect.setAttribute('x', stepData.x - currentMetrics.columnWidth / 2);
     }
 }
 
-/**
- * Configura el tutor de voz para el cálculo actual.
- */
+function clearColumnHighlight() {
+    const rect = Elements.svg?.querySelector('#highlight-rect');
+    if (rect) rect.setAttribute('x', -1000);
+}
+
 function setupVoiceReaderForCurrentCalculation() {
     setupVoiceReader(
         procedureSteps,
         currentCalculationData,
         hasExplainedPaddingZero,
-        (val) => { hasExplainedPaddingZero = val; }, // Setter para hasExplainedPaddingZero
-        getColumnaName
+        (val) => { hasExplainedPaddingZero = val; },
+        (stepIndex) => {
+            highlightColumnByStepIndex(stepIndex);
+            const idx = procedureSteps.findIndex((s) => s.stepIndex === stepIndex);
+            if (idx !== -1) updateStepBadge(idx + 1);
+        },
+        () => {
+            clearColumnHighlight();
+            updateStepBadge(null);
+        }
     );
 }
 
-/**
- * Configura los manejadores de eventos para la interactividad de la lista de procedimientos.
- * Se llama después de que la lista se ha renderizado.
- */
 export function setupProcedureHover() {
+    if (!Elements.procedureList) return;
     Elements.procedureList.removeEventListener('mouseover', handleMouseOverProcedure);
     Elements.procedureList.removeEventListener('mouseout', handleMouseOutProcedure);
-
     Elements.procedureList.addEventListener('mouseover', handleMouseOverProcedure);
     Elements.procedureList.addEventListener('mouseout', handleMouseOutProcedure);
 }
@@ -521,15 +1319,16 @@ export function setupProcedureHover() {
 function handleMouseOverProcedure(e) {
     const li = e.target.closest('li');
     if (li && li.dataset.stepIndex) {
-        const stepIndex = parseInt(li.dataset.stepIndex, 10);
-        const stepData = procedureSteps.find(s => s.stepIndex === stepIndex); // Buscar por stepIndex
-        if (stepData && Elements.svg.querySelector('#highlight-rect')) {
-            Elements.svg.querySelector('#highlight-rect').setAttribute('x', stepData.x - COLUMN_WIDTH / 2);
-        }
+        const sIdx = parseInt(li.dataset.stepIndex, 10);
+        highlightColumnByStepIndex(sIdx);
+        const pos = procedureSteps.findIndex((s) => s.stepIndex === sIdx);
+        if (pos !== -1) updateStepBadge(pos + 1);
     }
 }
 
 function handleMouseOutProcedure() {
-    const highlightRect = Elements.svg.querySelector('#highlight-rect');
-    if (highlightRect) highlightRect.setAttribute('x', -1000);
+    if (!Elements.procedureList?.querySelector('li.speaking')) {
+        clearColumnHighlight();
+        updateStepBadge(null);
+    }
 }

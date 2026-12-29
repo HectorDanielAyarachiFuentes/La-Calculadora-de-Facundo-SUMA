@@ -1,120 +1,197 @@
 // scss/_sections.scss
 
-@use "sass:color";
 @use 'variables' as *;
 @use 'mixins' as *;
 
-#explanation-box {
-    background-color: $explanation-bg-light;
-    border-left: 5px solid $primary-purple;
-    padding: 1rem;
-    border-radius: 8px;
-    text-align: left;
-    transition: background-color $transition-medium, border-color $transition-medium;
-    margin-bottom: 1rem;
+.explanation-card {
+    justify-content: center;
+    align-items: center;
+    text-align: center;
 }
 
 #explanation-text {
     margin: 0;
-    font-size: 1rem;
-    color: $explanation-text-light;
-    transition: color $transition-medium;
+    font-size: 0.94rem;
+    line-height: 1.42;
+    font-weight: 600;
+    color: #475569;
+    transition: opacity 0.16s ease, color $transition-medium;
 }
 
-#procedure-section,
-#history-section {
-    margin-top: 1.5rem;
-    text-align: left;
-    // La transición de color se maneja en los elementos hijos
+.section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    border-bottom: 1.5px solid #e2e8f0;
+    padding-bottom: 0.45rem;
+    margin-bottom: 0.65rem;
+    flex-shrink: 0;
+
+    h2 {
+        margin: 0 !important;
+        border: none !important;
+        padding: 0 !important;
+    }
 }
 
 #procedure-section h2,
 #history-section h2 {
-    font-size: 1.2rem;
-    color: $text-light;
-    border-bottom: 2px solid $line-color;
-    padding-bottom: 0.5rem;
-    margin-bottom: 1rem;
-    flex-shrink: 0; // Para la sección de procedimiento con scroll
+    font-size: 1rem;
+    font-weight: 800;
+    color: #334155;
+    border-bottom: 1.5px solid #e2e8f0;
+    padding-bottom: 0.45rem;
+    margin: 0 0 0.65rem;
+    flex-shrink: 0;
     transition: color $transition-medium, border-color $transition-medium;
+}
+
+.btn-clear-history {
+    border: 1px solid #cbd5e1;
+    background: transparent;
+    color: #64748b;
+    font-family: $font-family-primary;
+    font-size: 0.76rem;
+    font-weight: 700;
+    padding: 0.2rem 0.55rem;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: $transition-fast;
+
+    &:hover {
+        border-color: #ef4444;
+        color: #ef4444;
+        background: rgba(239, 68, 68, 0.08);
+    }
 }
 
 #procedure-list,
 #history-list {
     list-style: none;
-    padding: 0;
+    padding: 0 0.35rem 0 0;
     margin: 0;
-}
-
-#procedure-list {
+    flex: 1 1 auto;
+    min-height: 0;
     overflow-y: auto;
-    padding-right: 0.5rem;
     @include custom-scrollbar;
 }
 
-#procedure-list li {
-    padding: 0.5rem 0.8rem;
-    margin-bottom: 0.5rem;
-    border-radius: 6px;
-    background-color: $whiteboard-bg-light; // Usar el mismo fondo que whiteboard
-    border: 1px solid $line-color;
+.panel-empty {
+    color: #94a3b8 !important;
+    font-size: 0.88rem !important;
+    font-weight: 600;
+    padding: 0.55rem 0.25rem !important;
+    background: transparent !important;
+    border: none !important;
+    cursor: default !important;
+    animation: none !important;
+    opacity: 1 !important;
+}
+
+#procedure-list li:not(.panel-empty) {
+    padding: 0.5rem 0.7rem;
+    margin-bottom: 0.4rem;
+    border-radius: 8px;
+    background-color: #ffffff;
+    border: 1px solid #e2e8f0;
     cursor: pointer;
-    transition: background-color $transition-fast, border-color $transition-fast, transform $transition-fast;
-    position: relative;
+    transition: background-color $transition-fast, border-color $transition-fast;
     display: flex;
     justify-content: space-between;
     align-items: center;
-    animation: pop-in 0.4s ease-out forwards;
+    gap: 0.6rem;
+    line-height: 1.35;
+    font-size: 0.86rem;
+    animation: pop-in 0.3s ease-out forwards;
     opacity: 0;
 
-    &:hover {
-        background-color: rgba($primary-purple, 0.1);
+    &:hover,
+    &.active-step {
+        background-color: rgba($primary-purple, 0.08);
         border-color: $primary-purple;
-        transform: scale(1.02);
     }
 
-    // Animación de entrada escalonada para los primeros 15 elementos
-    @for $i from 1 through 15 {
-        &:nth-child(#{$i}) {
-            animation-delay: #{$i * 0.06}s;
+    &.speaking {
+        background-color: rgba($primary-purple, 0.14);
+        border-color: $primary-purple;
+
+        .speaker-icon {
+            opacity: 1;
+            transform: scale(1.15);
         }
     }
 }
 
 .procedure-text {
-    flex-grow: 1;
+    flex: 1 1 auto;
+    min-width: 0;
 }
 
 .speaker-icon {
-    opacity: 0.6;
-    font-size: 1.2rem;
-    padding-left: 0.5rem; // Espacio entre texto e ícono
-    transition: opacity $transition-fast;
+    opacity: 0.55;
+    font-size: 1rem;
+    flex-shrink: 0;
+    transition: opacity $transition-fast, transform $transition-fast;
 }
 
-#procedure-list li:hover .speaker-icon {
-    opacity: 1;
-}
-
-#history-list li {
-    background: #f1f3f5;
-    padding: 0.5rem 1rem;
-    border-radius: 5px;
-    margin-bottom: 0.5rem;
+#history-list li:not(.panel-empty) {
+    background: #ffffff;
+    padding: 0.45rem 0.65rem;
+    border-radius: 8px;
+    margin-bottom: 0.4rem;
     cursor: pointer;
     transition: background-color $transition-fast, border-color $transition-fast;
-    border: 1px solid transparent;
-    animation: pop-in 0.4s ease-out forwards;
-    opacity: 0;
+    border: 1px solid #e2e8f0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    font-size: 0.86rem;
+    line-height: 1.3;
+
     &:hover {
-        background-color: color.adjust($line-color, $lightness: 5%);
         border-color: $primary-purple;
     }
+}
 
-    // Animación de entrada escalonada para los primeros 15 elementos
-    @for $i from 1 through 15 {
-        &:nth-child(#{$i}) {
-            animation-delay: #{$i * 0.06}s;
-        }
+.history-item-text {
+    flex: 1 1 auto;
+    min-width: 0;
+    word-break: break-word;
+    font-weight: 600;
+}
+
+.history-item-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    flex-shrink: 0;
+}
+
+.history-action-btn {
+    border: none;
+    background: rgba(15, 23, 42, 0.06);
+    color: #64748b;
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 0.82rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    transition: $transition-fast;
+
+    &:hover {
+        background: $primary-purple;
+        color: #fff;
+    }
+
+    &.history-delete-btn:hover {
+        background: #ef4444;
+        color: #fff;
     }
 }

@@ -1,20 +1,31 @@
 // js/ui.js
 
-import { setExplanation } from './utils.js';
+import { setExplanation, formatDecimal, normalizeNumberString, STATS_STORAGE_KEY } from './utils.js';
 
 // --- 1. SELECCIÓN DE ELEMENTOS ---
 export const Elements = {
     numberInput: document.getElementById('numberInput'),
     addBtn: document.getElementById('addBtn'),
     calculateBtn: document.getElementById('calculateBtn'),
+    calculateBtnText: document.getElementById('calculateBtnText'),
     resetBtn: document.getElementById('resetBtn'),
+    resetBtnText: document.getElementById('resetBtnText'),
     replayBtn: document.getElementById('replayBtn'),
     downloadBtn: document.getElementById('downloadBtn'),
     speedBtns: document.querySelectorAll('.speed-btn'),
+    opBtns: document.querySelectorAll('.op-btn'),
+    genBtns: document.querySelectorAll('.gen-btn'),
+    stepControls: document.getElementById('step-controls'),
+    prevStepBtn: document.getElementById('prevStepBtn'),
+    pauseBtn: document.getElementById('pauseBtn'),
+    pauseBtnIcon: document.getElementById('pauseBtnIcon'),
+    pauseBtnText: document.getElementById('pauseBtnText'),
+    nextStepBtn: document.getElementById('nextStepBtn'),
     svg: document.getElementById('calculation-svg'),
-    explanationText: document.getElementById('explanation-text'), // Ya se usa en utils, pero se puede tener aquí para consistencia
+    explanationText: document.getElementById('explanation-text'),
     historyList: document.getElementById('history-list'),
     historySection: document.getElementById('history-section'),
+    clearHistoryBtn: document.getElementById('clearHistoryBtn'),
     operandsContainer: document.getElementById('operands-container'),
     inputContainer: document.getElementById('input-container'),
     procedureSection: document.getElementById('procedure-section'),
@@ -23,6 +34,14 @@ export const Elements = {
     motivationForAdultBtn: document.getElementById('motivationForAdult'),
     themeToggleBtn: document.getElementById('theme-toggle-btn'),
     practiceModeToggle: document.getElementById('practiceModeToggle'),
+    practiceStats: document.getElementById('practice-stats'),
+    statStars: document.getElementById('stat-stars'),
+    statStreak: document.getElementById('stat-streak'),
+    shareBtn: document.getElementById('share-btn'),
+    boardToolbar: document.getElementById('board-toolbar'),
+    toggleLabelsBtn: document.getElementById('toggleLabelsBtn'),
+    toggleVerifyBtn: document.getElementById('toggleVerifyBtn'),
+    verificationBanner: document.getElementById('verification-banner'),
 };
 
 // --- 2. ESTADO GLOBAL DE UI ---
@@ -30,18 +49,82 @@ export const UIState = {
     numbersToSum: [],
     editingIndex: null,
     isPracticeMode: false,
+    operation: 'add', // 'add' | 'sub'
+    showLabels: true,
+    showVerification: false,
+    practiceStats: {
+        stars: 0,
+        streak: 0,
+    },
 };
 
-// --- 4. LÓGICA DE LA INTERFAZ ---
+export function loadPracticeStats() {
+    try {
+        const saved = localStorage.getItem(STATS_STORAGE_KEY);
+        if (saved) {
+            const parsed = JSON.parse(saved);
+            UIState.practiceStats.stars = Number(parsed.stars) || 0;
+            UIState.practiceStats.streak = Number(parsed.streak) || 0;
+        }
+    } catch {
+        // Ignorar errores de almacenamiento
+    }
+    updatePracticeStatsUI();
+}
 
-/**
- * Añade un número a la lista de números a sumar.
- * @param {function} renderOperandsCallback - Callback para renderizar los operandos después de añadir.
- */
+export function savePracticeStats() {
+    try {
+        localStorage.setItem(STATS_STORAGE_KEY, JSON.stringify(UIState.practiceStats));
+    } catch {
+        // Ignorar
+    }
+    updatePracticeStatsUI();
+}
+
+export function updatePracticeStatsUI() {
+    if (Elements.statStars) Elements.statStars.textContent = String(UIState.practiceStats.stars);
+    if (Elements.statStreak) Elements.statStreak.textContent = String(UIState.practiceStats.streak);
+    if (Elements.practiceStats) {
+        Elements.practiceStats.classList.toggle('hidden', !UIState.isPracticeMode);
+    }
+}
+
+export function addPracticeReward(firstTry) {
+    UIState.practiceStats.stars += firstTry ? 2 : 1;
+    UIState.practiceStats.streak += 1;
+    savePracticeStats();
+}
+
+export function resetPracticeStreak() {
+    UIState.practiceStats.streak = 0;
+    savePracticeStats();
+}
+
+// --- 3. LÓGICA DE OPERACIÓN Y ENTRADA ---
+
+export function updateOperationLabels() {
+    const isSub = UIState.operation === 'sub';
+    if (Elements.calculateBtnText) Elements.calculateBtnText.textContent = isSub ? '¡A Restar!' : '¡A Sumar!';
+    if (Elements.resetBtnText) Elements.resetBtnText.textContent = isSub ? 'Nueva Resta' : 'Nueva Suma';
+    if (Elements.operandsContainer) {
+        Elements.operandsContainer.classList.toggle('is-subtract', isSub);
+    }
+    Elements.opBtns.forEach((btn) => {
+        const active = btn.dataset.op === UIState.operation;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+}
+
 export function addNumber(renderOperandsCallback) {
-    const value = Elements.numberInput.value.trim().replace(',', '.');
-    if (value && isFinite(Number(value))) {
-        UIState.numbersToSum.push(value);
+    if (UIState.operation === 'sub' && UIState.numbersToSum.length >= 2) {
+        setExplanation('La resta visual usa 2 números. Borra o edita uno para cambiarlos.');
+        return;
+    }
+
+    const normalized = normalizeNumberString(Elements.numberInput.value);
+    if (normalized !== null) {
+        UIState.numbersToSum.push(normalized);
         renderOperandsCallback();
         Elements.numberInput.value = '';
         Elements.numberInput.focus();
@@ -50,81 +133,152 @@ export function addNumber(renderOperandsCallback) {
     }
 }
 
-/**
- * Renderiza la lista de operandos en la UI.
- * @param {function} handleSaveEditCallback - Callback para guardar la edición de un número.
- * @param {function} handleDeleteNumberCallback - Callback para eliminar un número.
- * @param {function} handleEnterEditModeCallback - Callback para entrar en modo edición.
- */
-export function renderOperands(handleSaveEditCallback, handleDeleteNumberCallback, handleEnterEditModeCallback) {
+export function renderOperands(handleSaveEditCallback) {
+    if (!Elements.operandsContainer) return;
     Elements.operandsContainer.innerHTML = '';
+
+    const isSub = UIState.operation === 'sub';
+
     if (UIState.numbersToSum.length === 0) {
-        Elements.operandsContainer.innerHTML = `<div style="color: #ccc; font-size: 1.2rem; width:100%; text-align:center; font-weight:400; padding: 4rem 0;">Tu suma aparecerá aquí</div>`;
+        const empty = document.createElement('div');
+        empty.className = 'empty-state';
+        empty.textContent = isSub ? 'Tu resta aparecerá aquí' : 'Tu suma aparecerá aquí';
+        Elements.operandsContainer.appendChild(empty);
+    } else {
+        const sheet = document.createElement('div');
+        sheet.className = 'classic-input-sheet';
+
+        UIState.numbersToSum.forEach((num, index) => {
+            const isLast = index === UIState.numbersToSum.length - 1;
+            const showSign = isLast && UIState.numbersToSum.length >= 2;
+
+            const item = document.createElement('div');
+            item.className = 'operand-item anim-pop-in';
+            item.style.animationDelay = `${Math.min(index, 8) * 40}ms`;
+
+            const sign = document.createElement('span');
+            sign.className = `operand-sign${showSign ? (isSub ? ' is-minus' : '') : ' is-empty'}`;
+            sign.setAttribute('aria-hidden', 'true');
+            sign.textContent = showSign ? (isSub ? '−' : '+') : '';
+            item.appendChild(sign);
+
+            if (index === UIState.editingIndex) {
+                const input = document.createElement('input');
+                input.type = 'text';
+                input.inputMode = 'decimal';
+                input.className = 'edit-input';
+                input.value = formatDecimal(num);
+                item.appendChild(input);
+
+                setTimeout(() => {
+                    input.focus();
+                    input.select();
+                }, 0);
+
+                input.addEventListener('blur', handleSaveEditCallback);
+                input.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter') {
+                        e.preventDefault();
+                        input.blur();
+                    }
+                    if (e.key === 'Escape') {
+                        UIState.editingIndex = null;
+                        renderOperands(handleSaveEditCallback);
+                    }
+                });
+            } else {
+                const text = document.createElement('span');
+                text.className = 'operand-text';
+                text.dataset.index = String(index);
+                text.setAttribute('role', 'button');
+                text.setAttribute('tabindex', '0');
+                text.title = 'Haz clic para editar';
+                text.textContent = formatDecimal(num);
+                item.appendChild(text);
+            }
+
+            const deleteBtn = document.createElement('button');
+            deleteBtn.type = 'button';
+            deleteBtn.className = 'delete-btn';
+            deleteBtn.dataset.index = String(index);
+            deleteBtn.setAttribute('aria-label', `Eliminar ${formatDecimal(num)}`);
+            deleteBtn.textContent = '×';
+            item.appendChild(deleteBtn);
+
+            const roleTag = document.createElement('span');
+            roleTag.className = 'operand-role-tag';
+            roleTag.textContent = isSub
+                ? (index === 0 ? 'Minuendo' : 'Sustraendo')
+                : 'Sumando';
+            item.appendChild(roleTag);
+
+            sheet.appendChild(item);
+        });
+
+        if (UIState.numbersToSum.length >= 2) {
+            const divider = document.createElement('div');
+            divider.className = 'classic-input-divider';
+            sheet.appendChild(divider);
+
+            const previewRow = document.createElement('div');
+            previewRow.className = 'classic-input-result-row';
+
+            const q = document.createElement('span');
+            q.className = 'classic-input-result-preview';
+            q.textContent = '?';
+
+            const roleTotal = document.createElement('span');
+            roleTotal.className = 'operand-role-tag is-total';
+            roleTotal.textContent = isSub ? 'Diferencia' : 'Suma o Total';
+
+            previewRow.appendChild(q);
+            previewRow.appendChild(roleTotal);
+            sheet.appendChild(previewRow);
+        }
+
+        Elements.operandsContainer.appendChild(sheet);
     }
 
-    UIState.numbersToSum.forEach((num, index) => {
-        const item = document.createElement('div');
-        item.className = 'operand-item anim-pop-in';
-        item.style.animationDelay = `${index * 50}ms`; // Retraso escalonado
-        const deleteButtonHTML = `<button class="delete-btn" data-index="${index}">×</button>`;
-        if (index === UIState.editingIndex) {
-            item.innerHTML = `<input type="text" class="edit-input" value="${num.replace('.', ',')}" /> ${deleteButtonHTML}`;
-            const input = item.querySelector('.edit-input');
-            setTimeout(() => { input.focus(); input.select(); }, 0);
-            input.addEventListener('blur', handleSaveEditCallback);
-            input.addEventListener('keydown', e => {
-                if (e.key === 'Enter') { e.preventDefault(); input.blur(); }
-                if (e.key === 'Escape') { UIState.editingIndex = null; renderOperands(handleSaveEditCallback, handleDeleteNumberCallback, handleEnterEditModeCallback); }
-            });
-        } else {
-            item.innerHTML = `<span class="operand-text" data-index="${index}">${num.replace('.', ',')}</span> ${deleteButtonHTML}`;
-        }
-        Elements.operandsContainer.appendChild(item);
-    });
+    const canCalculate = isSub
+        ? UIState.numbersToSum.length === 2
+        : UIState.numbersToSum.length >= 2;
 
-    Elements.calculateBtn.disabled = UIState.numbersToSum.length < 2 || UIState.editingIndex !== null;
+    Elements.calculateBtn.disabled = !canCalculate || UIState.editingIndex !== null;
+
     if (UIState.editingIndex !== null) {
-        setExplanation("Editando... Pulsa Enter para guardar, o Esc para cancelar.");
+        setExplanation('Editando... Pulsa Enter para guardar, o Esc para cancelar.');
+    } else if (isSub) {
+        if (UIState.numbersToSum.length === 2) {
+            setExplanation('¡Listo para restar! Si el primero es menor, los acomodaremos automáticamente.');
+        } else {
+            setExplanation('Añade 2 números para empezar la resta.');
+        }
     } else if (UIState.numbersToSum.length >= 2) {
-        setExplanation("¡Listo para sumar! O sigue añadiendo números.");
+        setExplanation('¡Listo para sumar! O sigue añadiendo números.');
     } else {
         setExplanation('Añade al menos dos números para empezar.');
     }
 }
 
-/**
- * Elimina un número de la lista.
- * @param {number} index - El índice del número a eliminar.
- * @param {function} renderOperandsCallback - Callback para renderizar los operandos después de eliminar.
- */
 export function handleDeleteNumber(index, renderOperandsCallback) {
     UIState.editingIndex = null;
     UIState.numbersToSum.splice(index, 1);
     renderOperandsCallback();
 }
 
-/**
- * Entra en modo de edición para un número específico.
- * @param {number} index - El índice del número a editar.
- * @param {function} renderOperandsCallback - Callback para renderizar los operandos en modo edición.
- */
 export function handleEnterEditMode(index, renderOperandsCallback) {
     UIState.editingIndex = parseInt(index, 10);
     renderOperandsCallback();
 }
 
-/**
- * Guarda el número editado.
- * @param {Event} event - El evento blur del input.
- * @param {function} renderOperandsCallback - Callback para renderizar los operandos después de guardar.
- */
 export function handleSaveEdit(event, renderOperandsCallback) {
     const input = event.target;
     const index = UIState.editingIndex;
     if (index === null) return;
-    const newValue = input.value.trim().replace(',', '.');
-    if (newValue && isFinite(Number(newValue))) {
-        UIState.numbersToSum[index] = newValue;
+
+    const normalized = normalizeNumberString(input.value);
+    if (normalized !== null) {
+        UIState.numbersToSum[index] = normalized;
     } else {
         setExplanation(`"${input.value}" no es válido. Se restauró el valor anterior.`);
     }
@@ -133,132 +287,51 @@ export function handleSaveEdit(event, renderOperandsCallback) {
 }
 
 /**
- * Cambia el modo de la interfaz (input o resultado).
- * @param {'input'|'calculating'|'result'} mode - El modo a establecer.
+ * Cambia el modo visual de la interfaz.
+ * @param {'input'|'calculating'|'result'} mode
  */
 export function setUIMode(mode) {
-    Elements.inputContainer.classList.toggle('hidden', mode !== 'input');
-    Elements.addBtn.classList.toggle('hidden', mode !== 'input'); // AddBtn también es parte del input
-    Elements.calculateBtn.classList.toggle('hidden', mode !== 'input');
-    Elements.replayBtn.classList.toggle('hidden', mode !== 'result');
-    if (Elements.downloadBtn) Elements.downloadBtn.classList.toggle('hidden', mode !== 'result');
-    Elements.operandsContainer.classList.toggle('hidden', mode !== 'input');
-    Elements.svg.classList.toggle('hidden', mode === 'input');
-    Elements.procedureSection.classList.toggle('hidden', mode !== 'result'); // Ocultar al cambiar de modo
-    if (mode === 'input') {
-        Elements.procedureList.innerHTML = '';
+    const isInput = mode === 'input';
+    const isResult = mode === 'result';
+
+    Elements.inputContainer.classList.toggle('hidden', !isInput);
+    Elements.addBtn.classList.toggle('hidden', !isInput);
+    Elements.calculateBtn.classList.toggle('hidden', !isInput);
+    Elements.replayBtn.classList.toggle('hidden', !isResult);
+    if (Elements.downloadBtn) Elements.downloadBtn.classList.toggle('hidden', !isResult);
+    if (Elements.stepControls) Elements.stepControls.classList.toggle('hidden', isInput);
+    if (Elements.pauseBtn) Elements.pauseBtn.classList.toggle('hidden', mode !== 'calculating');
+
+    Elements.operandsContainer.classList.toggle('hidden', !isInput);
+    Elements.svg.classList.toggle('hidden', isInput);
+    if (Elements.boardToolbar) Elements.boardToolbar.classList.toggle('hidden', isInput);
+    if (Elements.toggleVerifyBtn) Elements.toggleVerifyBtn.classList.toggle('hidden', !isResult);
+    if (Elements.verificationBanner && (isInput || mode === 'calculating' || !UIState.showVerification)) {
+        Elements.verificationBanner.classList.add('hidden');
+    }
+
+    if (isInput) {
+        if (Elements.procedureList) {
+            Elements.procedureList.innerHTML = '<li class="panel-empty">Aquí verás cada paso.</li>';
+        }
         Elements.svg.innerHTML = '';
+        if (Elements.verificationBanner) Elements.verificationBanner.textContent = '';
     }
 }
 
-/**
- * Reinicia la calculadora a su estado inicial.
- * @param {function} renderOperandsCallback - Callback para renderizar los operandos después del reseteo.
- * @param {function} resetCalculationStateCallback - Callback para resetear el estado de cálculo global.
- */
+export function setPauseButtonState(paused) {
+    if (!Elements.pauseBtnIcon || !Elements.pauseBtnText || !Elements.pauseBtn) return;
+    Elements.pauseBtnIcon.textContent = paused ? '▶️' : '⏸';
+    Elements.pauseBtnText.textContent = paused ? 'Reanudar' : 'Pausar';
+    Elements.pauseBtn.setAttribute('aria-label', paused ? 'Reanudar animación' : 'Pausar animación');
+    Elements.pauseBtn.classList.toggle('is-paused', paused);
+}
+
 export function resetCalculator(renderOperandsCallback, resetCalculationStateCallback) {
     UIState.numbersToSum = [];
     UIState.editingIndex = null;
-    resetCalculationStateCallback(); // Llama a la función que resetea el estado de cálculo
+    resetCalculationStateCallback();
+    setPauseButtonState(false);
     setUIMode('input');
     renderOperandsCallback();
-    setExplanation('Añade al menos dos números para empezar.');
-}
-
-
-// Lógica para los eventos de mouse en la lista de procedimientos (se moverá)
-export function setupProcedureHover() {
-    Elements.procedureList.addEventListener('mouseover', (e) => {
-        const li = e.target.closest('li');
-        if (li && li.dataset.stepIndex) {
-            const stepIndex = parseInt(li.dataset.stepIndex, 10);
-            // La data de procedureSteps debe ser accesible aquí o pasarse como argumento
-            // Por ahora, asumimos que se accederá globalmente o se pasará
-            // Esto se refinará cuando integremos calculation.js
-            // let stepData = procedureSteps[stepIndex]; // Ejemplo de cómo se accedería
-            // if (stepData && Elements.svg.querySelector('#highlight-rect')) {
-            //     Elements.svg.querySelector('#highlight-rect').setAttribute('x', stepData.x - COLUMN_WIDTH / 2);
-            // }
-        }
-    });
-
-    Elements.procedureList.addEventListener('mouseout', () => {
-        const highlightRect = Elements.svg.querySelector('#highlight-rect');
-        if (highlightRect) highlightRect.setAttribute('x', -1000);
-    });
-}
-
-
-/**
- * Inicializa los manejadores de eventos básicos de UI.
- * @param {object} callbacks - Objeto con callbacks para las acciones principales.
- * @param {function} callbacks.addNumberHandler - Manejador para añadir números.
- * @param {function} callbacks.calculateHandler - Manejador para iniciar el cálculo.
- * @param {function} callbacks.resetHandler - Manejador para resetear la calculadora.
- * @param {function} callbacks.replayHandler - Manejador para repetir el cálculo.
- * @param {function} callbacks.deleteNumberHandler - Manejador para eliminar números.
- * @param {function} callbacks.enterEditModeHandler - Manejador para entrar en modo edición.
- * @param {function} callbacks.saveEditHandler - Manejador para guardar edición.
- * @param {function} callbacks.motivationForKidHandler - Manejador para motivación infantil.
- * @param {function} callbacks.motivationForAdultHandler - Manejador para motivación adulta.
- * @param {function} callbacks.themeToggleHandler - Manejador para cambiar el tema.
- * @param {function} callbacks.historyClickHandler - Manejador para clics en el historial.
- * @param {function} callbacks.renderOperandsUI - Funcion para renderizar los operandos.
- */
-export function setupUIEventListeners(callbacks) {
-    Elements.addBtn.addEventListener('click', callbacks.addNumberHandler);
-
-    Elements.numberInput.addEventListener('input', (e) => {
-        let value = e.target.value;
-        value = value.replace(/,/g, '.');
-        value = value.replace(/[^0-9.]/g, '');
-        const parts = value.split('.');
-        if (parts.length > 2) {
-            value = parts[0] + '.' + parts.slice(1).join('');
-        }
-        e.target.value = value;
-    });
-
-    Elements.numberInput.addEventListener('keypress', (e) => { if (e.key === 'Enter') { e.preventDefault(); callbacks.addNumberHandler(); } });
-    Elements.calculateBtn.addEventListener('click', callbacks.calculateHandler);
-    Elements.resetBtn.addEventListener('click', callbacks.resetHandler);
-    Elements.replayBtn.addEventListener('click', callbacks.replayHandler);
-
-    Elements.historyList.addEventListener('click', (e) => {
-        const li = e.target.closest('li');
-        if (li && li.dataset.index) {
-            const index = parseInt(li.dataset.index, 10);
-            callbacks.historyClickHandler(index);
-        }
-    });
-
-    // Añadir soporte de teclado para la lista de historial
-    Elements.historyList.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-            const li = e.target.closest('li[role="button"]');
-            if (li) {
-                e.preventDefault(); // Evita el scroll de la página con la barra espaciadora
-                li.click(); // Simula un clic para reutilizar la lógica existente
-            }
-        }
-    });
-
-    Elements.operandsContainer.addEventListener('click', (e) => {
-        if (Elements.calculateBtn.disabled && UIState.editingIndex === null) return;
-        if (e.target.classList.contains('delete-btn')) callbacks.deleteNumberHandler(e.target.dataset.index);
-        else if (e.target.classList.contains('operand-text')) callbacks.enterEditModeHandler(e.target.dataset.index);
-    });
-
-    Elements.motivationForKidBtn.addEventListener('click', callbacks.motivationForKidHandler);
-    Elements.motivationForAdultBtn.addEventListener('click', callbacks.motivationForAdultHandler);
-    Elements.themeToggleBtn.addEventListener('click', callbacks.themeToggleHandler);
-    
-    if (Elements.practiceModeToggle) {
-        Elements.practiceModeToggle.addEventListener('change', (e) => {
-            UIState.isPracticeMode = e.target.checked;
-        });
-    }
-
-    // Los event listeners para el hover del procedimiento se añadirán en la lógica de cálculo
-    // ya que necesitan acceso a `procedureSteps`
 }
